@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {apiFetch,request,jsonOptions,useSession,Icon,Modal} from './shared.jsx';
+import OcrSettings from './ocr-settings.jsx';
 import PdfViewer from './pdf-viewer.jsx';
 import Batch, {batchHref} from './batch.jsx';
 import {formatFieldDate} from './date-format.js';
@@ -19,17 +20,20 @@ function FileInput({id,label,onFile,primary=false,disabled=false,multiple=false}
    }}/></label>;
 }
 function Welcome({onFiles}){
+ const {user}=useSession();
  const [drag,setDrag]=useState(false);
+ const [aiReady,setAiReady]=useState(user.localReader);
  return <section id="welcome"><h1>Upload PDFs</h1>
   <p className="intro">Extract claims and payment details, then review them beside the original PDF.</p>
+  {!user.localReader && <OcrSettings onReady={setAiReady}/>}
   <div id="dropzone" className={'upload'+(drag?' drag':'')} onDragOver={event=>{event.preventDefault();setDrag(true);}}
-   onDragLeave={()=>setDrag(false)} onDrop={event=>{event.preventDefault();setDrag(false);onFiles(Array.from(event.dataTransfer.files));}}>
+   onDragLeave={()=>setDrag(false)} onDrop={event=>{event.preventDefault();setDrag(false);if(aiReady)onFiles(Array.from(event.dataTransfer.files));}}>
    <div className="file-icon"><Icon name="files" size={24}/></div>
    <h2>Drop one or more PDFs here</h2><p>or select files from your computer</p>
-   <FileInput id="file" label="Choose PDFs" primary multiple onFile={onFiles}/>
+   <FileInput id="file" label="Choose PDFs" primary multiple disabled={!aiReady} onFile={onFiles}/>
    <small>Up to 30 MB and 30 pages per PDF · English OCR</small>
   </div>
-  <p className="privacy">Files are processed on this server and stay in My documents until you delete them.</p>
+  <p className="privacy">Files stay in My documents until you delete them. If you enable your API key, PDF field images are sent to the configured provider.</p>
  </section>;
 }
 function Confirmation({file,onFile,onProcess,onCancel}){const [url,setUrl]=useState('');useEffect(()=>{const value=URL.createObjectURL(file);setUrl(value);return()=>URL.revokeObjectURL(value);},[file]);return <section id="confirmation" aria-labelledby="confirm-title"><div className="eyebrow">CHECK YOUR DOCUMENT</div><h1 id="confirm-title">Confirm your PDF</h1><p className="muted">Review the selected document below. Extraction starts only when you confirm.</p><div className="confirmation-file"><strong id="confirm-name">{file.name}</strong><span id="confirm-size">{(file.size/1024/1024).toFixed(2)} MB</span><a id="confirm-open" href={url||undefined} target="_blank" rel="noopener">Open PDF in a new tab ↗</a></div><iframe id="confirm-preview" src={url||undefined} title="Selected PDF preview"/><p className="muted">If the preview is unavailable, use Open PDF above to check your document.</p><div className="processing-actions"><button id="confirm-process" className="primary" autoFocus onClick={()=>onProcess(file)}>Confirm and process</button><FileInput id="confirm-file" label="Choose a different PDF" onFile={onFile}/><button id="confirm-back" onClick={onCancel}>Cancel</button></div></section>;}
