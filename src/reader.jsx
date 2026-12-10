@@ -53,6 +53,17 @@ function Processing({job,started,lastChange,statusUnavailable,onCancel,onReplace
   <h1 id="processing-name">{job.name||'Document progress'}</h1>
   <p id="progress-label" role="status">{progressLabel}</p>
   <progress id="progress" hidden={failed||statusUnavailable} aria-label="Document processing progress" max="100" value={value}/>
+  {job.pageEngines&&<section className="engine-progress" aria-label="Page reading by engine">
+   <h2>Page reading</h2>
+   <p>{statusUnavailable?'Last reported status. Live updates are temporarily unavailable.':'Each engine reads the pages separately. Field checks and AI processing follow.'}</p>
+   <dl>{[['rapidocr','RapidOCR'],['tesseract','Tesseract']].map(([key,name])=>{
+    const engine=job.pageEngines[key]||{status:'waiting'};
+    const running=engine.status==='running';
+    const percent=Number.isFinite(engine.percent)?Math.max(0,Math.min(100,engine.percent)):undefined;
+    const status=running?(failed?'Stopped before completion':`Reading${engine.page?` page ${engine.page} of ${engine.total}`:''}${percent!==undefined?` · ${percent}% of this page`:''}`):({waiting:failed?'Not started':'Waiting',complete:'Page reading complete',skipped:'Not needed',failed:'Failed',interrupted:'Interrupted'}[engine.status]||'Status unavailable');
+    return <div key={key}><dt>{name}</dt><dd>{status}{running&&!failed&&!statusUnavailable&&<progress aria-label={`${name} page reading`} max="100" value={percent}/>}</dd></div>;
+   })}</dl>
+  </section>}
   {!failed&&<p className="muted"><span id="elapsed">{Math.floor(seconds/60)}m {seconds%60}s elapsed</span> · {job.id?'Processing on this server':'Keep this page open until the upload finishes.'}</p>}
   {job.id&&!failed&&<p className="muted">You can keep using the portal and reopen this PDF from My documents.</p>}
   <p id="slow-note" className="notice" hidden={failed||statusUnavailable||now-lastChange<45000}>This step is taking longer than usual.</p>
@@ -100,7 +111,7 @@ export default function Reader(){
    }
    setStage('processing');
    if (data.status === 'error') return;
-   const next = [data.message,data.completed,data.pageProgress,data.verified].join('|');
+   const next = [data.message,data.completed,data.pageProgress,data.verified,JSON.stringify(data.pageEngines)].join('|');
    if (next !== lastStage.current) {
     lastStage.current = next;
     setLastChange(Date.now());
