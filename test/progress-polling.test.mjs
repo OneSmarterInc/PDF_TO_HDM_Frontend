@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {batchProgress, createProgressPolling, documentProgress} from '../src/progress-polling.js';
+import {batchProgress, createProgressPolling, documentProgress,fieldProgressDisplay} from '../src/progress-polling.js';
+
+test('completed initial checks are distinguished from fields ready to display',()=>{
+ const job={processingPhase:'verifying',fieldsChecked:2,fieldsReady:0};
+ assert.match(fieldProgressDisplay(job).label,/0 fields ready to view/);
+ assert.match(fieldProgressDisplay(job).label,/2 initial checks finished; further verification pending/);
+ assert.match(fieldProgressDisplay({...job,fieldsReady:1}).label,/1 fields ready to view/);
+ assert.match(fieldProgressDisplay({processingPhase:'verifying',pages:[{fields:[{fieldReady:true}]}]}).label,/1 fields ready to view/);
+});
 
 test('a new provisional field snapshot restores fast polling',()=>{
  const cadence=createProgressPolling(1000);

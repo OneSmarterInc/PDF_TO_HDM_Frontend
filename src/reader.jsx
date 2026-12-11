@@ -1,4 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {apiFetch,request,jsonOptions,useSession,Icon,Modal} from './shared.jsx';
 import OcrSettings from './ocr-settings.jsx';
 import PdfViewer from './pdf-viewer.jsx';
@@ -222,7 +223,7 @@ function Field({field,pi,fi,draft,editing,saving,selected,onSelect,onEdit,onChan
  const canConfirm=needsReview(field)&&(Boolean(field.value)||field.blankConfirmed)&&!draft&&!editing;
  const confirmedWarning=field.manuallyConfirmed&&field.verification?.status==='attention';
  const props={ref:input,id:'entry-'+key,value,hidden:!editing,disabled:saving,placeholder:'Please check this value',onFocus:()=>onSelect(false),onChange:e=>onChange(e.target.value)};
- return <div className={'edit-field'+(selected?' selected-field':'')+(needsReview(field)?' verification-issue':'')}><label htmlFor={'entry-'+key}>{field.label}</label><div className={'field-control'+(canConfirm?' with-confirm':'')}><button type="button" className="field-display" hidden={editing} onClick={()=>onSelect()} aria-label={`${field.label}: ${label}. Show in original`}>{label}</button>{field.kind==='checkbox'?<select {...props}><option value="">Choose an option</option><option>None selected</option>{(field.options||[]).map(o=><option key={o.label}>{o.label}</option>)}</select>:field.value?.includes('\n')||/address|facility/i.test(field.label)?<textarea {...props} rows={2} maxLength={4000}/>:<input {...props} type="text" maxLength={4000}/>}<button type="button" className="field-edit-button" disabled={saving||!onEdit} aria-label={`${editing?'Finish editing':'Edit'} ${field.label}`} title={editing?'Finish editing':'Edit field'} onClick={onEdit}><Icon name={editing?'check':'pencil'} size={16}/></button>{canConfirm&&<button type="button" className="field-edit-button field-confirm-button" disabled={saving} title="Confirm as correct" aria-label={`Confirm ${field.label} as correct`} onClick={onConfirm}><Icon name="check" size={16}/></button>}</div><small title={field.verification?.messages?.join(' ')}>{status}{confirmedWarning&&<span className="field-confirm-warning"> · Automatic warning</span>}</small>{field.ocrComparison?.agreed===false&&<details><summary>Compare OCR readings</summary><ul className="ocr-readings">{field.ocrComparison.readings.map((reading,index)=><li key={reading.reader}><strong>{reading.reader}</strong><div className="ocr-reading-value"><button type="button" className="field-edit-button field-confirm-button" aria-label={`Accept ${reading.reader} reading for ${field.label}`} title={saving?'Available when saving finishes':'Accept this reading as correct'} disabled={saving||!!draft||editing||reading.state!=='read'||!reading.text?.trim()} onClick={()=>onAcceptReading(index)}><Icon name="check" size={16}/></button><span>{reading.state==='read'?(reading.text||'Blank'):reading.state==='unreadable'?'Unreadable':'Unavailable'}</span></div></li>)}</ul></details>}</div>;
+ return <div className={'edit-field'+(selected?' selected-field':'')+(needsReview(field)?' verification-issue':'')}><label htmlFor={'entry-'+key}>{field.label}</label><div className={'field-control'+(canConfirm?' with-confirm':'')}><button type="button" className="field-display" hidden={editing} onClick={()=>onSelect()} aria-label={`${field.label}: ${label}. Show in original`}>{label}</button>{field.kind==='checkbox'?<select {...props}><option value="">Choose an option</option><option>None selected</option>{(field.options||[]).map(o=><option key={o.label}>{o.label}</option>)}</select>:field.value?.includes('\n')||/address|facility/i.test(field.label)?<textarea {...props} rows={2} maxLength={4000}/>:<input {...props} type="text" maxLength={4000}/>}<button type="button" className="field-edit-button" disabled={saving||!onEdit} aria-label={`${editing?'Finish editing':'Edit'} ${field.label}`} title={editing?'Finish editing':'Edit field'} onClick={onEdit}><Icon name={editing?'check':'pencil'} size={16}/></button>{canConfirm&&<button type="button" className="field-edit-button field-confirm-button" disabled={saving} title="Confirm as correct" aria-label={`Confirm ${field.label} as correct`} onClick={onConfirm}><Icon name="check" size={16}/></button>}</div><small title={field.verification?.messages?.join(' ')}>{status}{confirmedWarning&&<span className="field-confirm-warning"> · Automatic warning</span>}</small>{<details className="field-comparison"><summary>Compare readings</summary>{!field.ocrComparison?.readings?.length&&<p className="muted">Separate reader readings are not available for this field.</p>}<ul className="ocr-readings">{(field.ocrComparison?.readings||[]).map((reading,index)=><li key={reading.reader}><strong>{reading.reader}</strong><div className="ocr-reading-value"><button type="button" className="field-edit-button field-confirm-button" aria-label={`Accept ${reading.reader} reading for ${field.label}`} title={saving?'Available when saving finishes':'Accept this reading as correct'} disabled={saving||!!draft||editing||reading.state!=='read'||!reading.text?.trim()} onClick={()=>onAcceptReading(index)}><Icon name="check" size={16}/></button><span>{reading.state==='read'?(reading.text||'Blank'):reading.state==='unreadable'?'Unreadable':'Unavailable'}</span></div></li>)}</ul></details>}</div>;
 }
 function ReviewIconButton({label,icon,iconUrl,className='',...props}){
  return <button type="button" className={'review-icon '+className} title={label} aria-label={label} {...props}>
@@ -259,9 +260,19 @@ function ReviewDivider({value,onChange,onFinish}){
 
 function Results({doc,setDoc,error,onClose}){
  const background=doc.status!=='complete';
- const {confirm,setLeaveWarning}=useSession(),[selected,setSelected]=useState(-1),[mode,setMode]=useState('organized'),[query,setQuery]=useState(''),[reviewOnly,setReviewOnly]=useState(false),[drafts,setDrafts]=useState({}),[editing,setEditing]=useState(null),[editAll,setEditAll]=useState(false),[saving,setSaving]=useState(false),[exporting,setExporting]=useState(false),[raw,setRaw]=useState(false),[sourceIndex,setSourceIndex]=useState(0),[sourceOpen,setSourceOpen]=useState(true),[sourceSelection,setSourceSelection]=useState(null),[selectedField,setSelectedField]=useState(null),[mobileSource,setMobileSource]=useState(false);
+ const {confirm,setLeaveWarning,navActionsTarget}=useSession(),[selected,setSelected]=useState(-1),[mode,setMode]=useState('organized'),[query,setQuery]=useState(''),[reviewOnly,setReviewOnly]=useState(false),[drafts,setDrafts]=useState({}),[editing,setEditing]=useState(null),[editAll,setEditAll]=useState(false),[saving,setSaving]=useState(false),[exporting,setExporting]=useState(false),[raw,setRaw]=useState(false),[sourceIndex,setSourceIndex]=useState(0),[sourceOpen,setSourceOpen]=useState(true),[sourceSelection,setSourceSelection]=useState(null),[selectedField,setSelectedField]=useState(null),[mobileSource,setMobileSource]=useState(false);
  const menu=useRef(null),operation=useRef(false),count=Object.keys(drafts).length;
- const fieldsPane=useRef(null),mobileScroll=useRef(null);
+ const fieldsPane=useRef(null),mobileScroll=useRef(null),workspaceRef=useRef(null);
+ useLayoutEffect(()=>{
+  const workspace=workspaceRef.current;
+  if(!workspace)return;
+  const size=()=>workspace.style.setProperty('--review-top',Math.round(workspace.getBoundingClientRect().top+window.scrollY)+'px');
+  const observer=new ResizeObserver(size);
+  observer.observe(workspace.closest('#results'));
+  if(navActionsTarget)observer.observe(navActionsTarget.closest('header'));
+  window.addEventListener('resize',size);size();
+  return()=>{observer.disconnect();window.removeEventListener('resize',size);};
+ },[navActionsTarget]);
  const [batchDocuments,setBatchDocuments]=useState([]);
  const [fieldsShare,setFieldsShare]=useState(52),[resizeRevision,setResizeRevision]=useState(0);
  useLayoutEffect(()=>{
@@ -306,7 +317,7 @@ function Results({doc,setDoc,error,onClose}){
  useEffect(()=>{setLeaveWarning(()=>saving?'Changes are still being saved. Wait for saving to finish before leaving.':count?'Your unsaved document edits will be lost. Save them first if you want to keep them.':'');return()=>setLeaveWarning(()=>'');},[count,saving]);
  useEffect(()=>{
   const close=e=>{
-   document.querySelectorAll('#results .review-popover[open]').forEach(details=>{
+   document.querySelectorAll('#results .review-popover[open], .nav-document-actions .review-popover[open]').forEach(details=>{
     if(!details.contains(e.target))details.open=false;
    });
   };
@@ -360,11 +371,18 @@ function Results({doc,setDoc,error,onClose}){
   operation.current = true;
   selectField(pi, fi, field, false);
   try {
-   if (!await confirm({
+   const decision=await confirm({
     title: 'Confirm this field?',
     message: field.label + ': ' + (acceptedValue || 'Blank') + (reading?' ('+reading.reader+')':'') + '. Confirm that it matches the original PDF.',
     confirmLabel: 'Confirm as correct',
-   })) return;
+    editLabel: 'Edit '+field.label,
+   });
+   if(decision==='edit'){
+    change(pi,fi,formatFieldDate(acceptedValue||'',field.label));
+    setEditing(pi+':'+fi);
+    return;
+   }
+   if(!decision)return;
    setSaving(true);
    const result = await request('/api/documents/'+doc.id,jsonOptions('PATCH',{
     page:pi, field:fi, ...(reading?{acceptReading:readingIndex}:{confirm:true}), version:doc.version,
@@ -407,7 +425,7 @@ function Results({doc,setDoc,error,onClose}){
      <span id="edit-status" role="status">{saving?'Saving changes…':count?count+' unsaved changes':background?(doc.fieldSequence?'Displayed fields are ready to review and edit':'Early results · read-only while verification finishes'):'All changes saved'}</span>
     </div>
    </div>
-   <div className="review-actions" aria-label="Document actions">
+   {navActionsTarget&&createPortal(<div className="review-actions" aria-label="Document actions">
     <div className="review-action-group" aria-label="Editing actions" role="group">
      <ReviewIconButton id="edit-all" label={editAll?'Finish editing':'Edit all'} icon={editAll?'check':'pencil'} disabled={!fields.length||saving||(background&&!doc.fieldSequence)} onClick={()=>{setEditAll(!editAll);setEditing(null);}}/>
      <ReviewIconButton id="discard-edits" label="Discard changes" iconUrl={undoIcon} disabled={!count||saving} onClick={discard}/>
@@ -421,7 +439,7 @@ function Results({doc,setDoc,error,onClose}){
      </details>
      <ReviewIconButton id="reset" label="New document" icon="plus" disabled={saving||exporting} onClick={()=>onClose(!!count)}/>
     </div>
-   </div>
+   </div>,navActionsTarget)}
   </div>
   {background&&<p className="notice" role="status">{doc.status==='error'?'Verification stopped. These results are incomplete; check the original PDF.':doc.fieldSequence?`${fields.length} fields ready. You can edit or accept the displayed fields now. Checking the remaining fields in the background… Export unlocks when the document is complete.`:`You can read the extracted data now. Verification is running in the background for ${fields.filter(f=>f.verificationPending).length} fields. Values may change as checks finish. Editing and exports unlock when processing completes.`}</p>}
   <div className="summary-strip" aria-label="Document summary">
@@ -446,8 +464,8 @@ function Results({doc,setDoc,error,onClose}){
   <button type="button" aria-pressed={!mobileSource} onClick={()=>setMobileSource(false)}>Extracted fields</button>
   <button type="button" aria-pressed={mobileSource} onClick={()=>{setSourceOpen(true);openMobileSource();}}>Original PDF</button>
  </div>
- <div className={'workspace'+(sourceOpen&&doc.pages.length?' with-source':'')+(mobileSource?' mobile-source-active':'')} style={{'--fields-share':fieldsShare+'%'}}><div className="review-fields-pane" ref={fieldsPane}><div className="review-fields-controls"><div className="review-fields-heading"><h2>Extracted fields</h2></div><aside><label className="search-label" htmlFor="search">Search this document</label><input id="search" type="search" placeholder="Name, code, amount…" value={query} onChange={e=>{setQuery(e.target.value);setSelected(-1);}}/><label className="review-filter"><input id="review-only" type="checkbox" checked={reviewOnly} onChange={e=>{setReviewOnly(e.target.checked);setSelected(-1);}}/> Needs attention only</label><p id="search-count" aria-live="polite">{shown.reduce((n,p)=>n+p.fields.length,0)} fields shown</p><div className="eyebrow">PAGES</div><nav id="page-nav" aria-label="Document pages"><button className={selected===-1?'active':''} aria-current={selected===-1?'page':undefined} onClick={()=>choosePage(-1)}>All pages</button>{doc.pages.map((page,i)=><button key={page.number} className={selected===i?'active':''} aria-current={selected===i?'page':undefined} onClick={()=>choosePage(i)}>Page {page.number}<small>{page.type}</small>{q&&[page.text,...(page.fields||[]).map(f=>f.label+' '+f.value),page.explanations||''].join(' ').toLowerCase().includes(q)&&<small>Matching text</small>}</button>)}</nav></aside></div>
- <article><div className="page-heading" hidden={selected<0&&sourceOpen}>{selected>=0&&<div><h2 id="page-type">{doc.pages[selected].type}</h2></div>}<button id="source-toggle" hidden={sourceOpen} onClick={()=>{setSourceOpen(true);openMobileSource();}}>Show original ↗</button></div><div className="tabs" role="tablist" aria-label="Reading mode" hidden={selected<0}><button role="tab" aria-selected={mode==='organized'} id="organized-tab" onClick={()=>setMode('organized')}>Organized view</button><button role="tab" aria-selected={mode==='text'} id="text-tab" onClick={()=>setMode('text')}>Page text</button></div>
+ <div ref={workspaceRef} className={'workspace'+(sourceOpen&&doc.pages.length?' with-source':'')+(mobileSource?' mobile-source-active':'')} style={{'--fields-share':fieldsShare+'%'}}><div className="review-fields-pane"><div className="review-fields-controls"><div className="review-controls-top"><h2>Extracted fields</h2><label className="visually-hidden" htmlFor="search">Search this document</label><input id="search" type="search" placeholder="Search fields…" value={query} onChange={e=>{setQuery(e.target.value);setSelected(-1);}}/></div><div className="review-controls-bottom"><label className="visually-hidden" htmlFor="field-page-select">Document page</label><select id="field-page-select" value={selected} onChange={e=>choosePage(Number(e.target.value))}><option value={-1}>All pages</option>{doc.pages.map((page,i)=><option key={page.number} value={i}>Page {page.number} · {page.type}</option>)}</select><label className="review-filter"><input id="review-only" type="checkbox" checked={reviewOnly} onChange={e=>{setReviewOnly(e.target.checked);setSelected(-1);}}/> Needs review only</label><span id="search-count" aria-live="polite">{shown.reduce((n,p)=>n+p.fields.length,0)} fields</span></div></div>
+ <article ref={fieldsPane} tabIndex={0} aria-label="Extracted field list"><div className="page-heading" hidden={selected<0&&sourceOpen}>{selected>=0&&<div><h2 id="page-type">{doc.pages[selected].type}</h2></div>}<button id="source-toggle" hidden={sourceOpen} onClick={()=>{setSourceOpen(true);openMobileSource();}}>Show original ↗</button></div><div className="tabs" role="tablist" aria-label="Reading mode" hidden={selected<0}><button role="tab" aria-selected={mode==='organized'} id="organized-tab" onClick={()=>setMode('organized')}>Organized view</button><button role="tab" aria-selected={mode==='text'} id="text-tab" onClick={()=>setMode('text')}>Page text</button></div>
  <div id="page-content">{selected>=0&&mode==='text'?<><p className="notice">Raw OCR is retained for reference. Use the organized view for reviewed values.</p><pre><Highlight query={query} text={doc.pages[selected].text||'No readable text detected. Please check the original page.'}/></pre></>:shown.length?shown.map(({page,pi,fields:entries,explanation})=><section className="overview-page" key={pi}><div className="overview-heading"><h3>Page {page.number} · {page.type}</h3></div>{(page.warnings||[]).map((w,i)=><p className="notice" key={i}>{w}</p>)}{entries.length?[...new Set(entries.map(({field})=>field.group))].map(group=><fieldset className="edit-group" key={group}><legend>{group}</legend><div className="edit-grid">{entries.filter(({field})=>field.group===group).map(({field,fi})=>{const key=pi+':'+fi;return <Field key={key} field={field} pi={pi} fi={fi} draft={drafts[key]} editing={editAll||editing===key} saving={saving||(background&&!field.fieldReady)} selected={selectedField===key} onSelect={showMobile=>selectField(pi,fi,field,showMobile)} onEdit={editAll?null:()=>setEditing(editing===key?null:key)} onChange={value=>change(pi,fi,value)} onConfirm={()=>confirmField(pi,fi,field)} onAcceptReading={index=>confirmField(pi,fi,field,index)}/>;})}</div></fieldset>):<p className="muted">{background&&doc.fieldSequence?'Checking fields in the background. Completed fields will appear here.':'No structured fields on this page. Open the page to read its full text.'}</p>}{explanation&&<details className="content-section"><summary>Payment explanations</summary><pre><Highlight query={query} text={page.explanations}/></pre></details>}</section>):<p className="empty">No fields match your filters.</p>}</div>
  {selected>=0&&mode==='text'&&<details id="review"><summary id="review-label">Advanced: low-confidence words in full-page OCR</summary><p>These words had low OCR confidence. Select one to locate it in the original.</p><div id="review-words">{(doc.pages[selected].uncertain||[]).map((word,i)=><button key={i} title={`OCR confidence: ${word.confidence}%`} onClick={()=>revealSource(selected,word.text,word.bbox)}>{word.text}</button>)}</div></details>}</article></div>
  {sourceOpen&&doc.pages.length>0&&<ReviewDivider value={fieldsShare} onChange={setFieldsShare} onFinish={()=>setResizeRevision(value=>value+1)}/>}

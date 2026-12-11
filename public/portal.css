@@ -397,3 +397,66 @@ body .review-issues ul button {width:100%;min-height:36px;padding:6px 8px;text-a
 .ocr-connect-form input,.ocr-connect-form select{height:44px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:white;color:var(--ink);font-family:inherit}
 .file-button input:disabled{opacity:0}
 .file-button:has(input:disabled){opacity:.55;cursor:not-allowed}
+
+.portal-confirm .confirmation-edit{display:inline-flex;align-items:center;gap:8px;margin-top:16px;min-height:44px}
+
+.nav-document-actions{margin-left:auto;min-width:0}
+.nav-document-actions:empty{display:none}
+.nav-document-actions .review-actions{flex-wrap:nowrap}
+.nav-document-actions .review-popover>div{left:auto;right:0}
+@media(max-width:900px){.topbar.has-drawer .nav-document-actions{flex-basis:100%;margin-left:0}.nav-document-actions .review-actions{justify-content:flex-end}}
+/* Compact document review: fixed controls, independent content scrolling. */
+main:has(> #results){padding:16px 24px}
+#results{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px;row-gap:12px}
+#results>.workspace,#results>.notice,#results>.review-mobile-switch{grid-column:1/-1}
+#results>.review-heading{margin:0;min-width:0;align-self:center}
+#results .review-heading #filename{font-size:23px;letter-spacing:-.4px}
+#results .review-heading #document-meta{margin:3px 0}
+#results>.summary-strip{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:16px;border:0;background:transparent;margin:0;align-self:center;overflow:visible}
+#results>.summary-strip>div,#results>.summary-strip>details{border:0;background:transparent}
+#results>.summary-strip>div,#results>.summary-strip .review-issues summary{padding:0;min-height:32px;display:flex;gap:8px;font-size:12px}
+#results>.summary-strip strong{font-size:15px}
+#results>.notice{margin:0;padding:8px 12px}
+#results .workspace{height:max(280px,calc(100dvh - var(--review-top,240px) - 16px));min-height:0;align-items:stretch}
+#results .review-fields-pane,#results #source-panel,#results .review-divider{height:100%;min-height:0;position:relative;top:0}
+#results .review-fields-pane{display:flex;flex-direction:column;overflow:hidden;scroll-padding:0}
+#results .review-fields-controls{position:relative;flex-shrink:0;padding:12px 16px;border-bottom:1px solid var(--border)}
+.review-controls-top,.review-controls-bottom{display:flex;align-items:center;gap:12px}
+.review-controls-top h2{font-size:17px;margin:0;white-space:nowrap}
+#results .review-controls-top #search{flex:1;min-width:80px;padding:8px 10px}
+.review-controls-bottom{margin-top:10px;flex-wrap:wrap}
+#field-page-select{max-width:45%;min-width:100px;border:1px solid var(--border);border-radius:6px;padding:7px 8px;min-height:36px;font:13px inherit;background:white;color:var(--ink)}
+#results .review-controls-bottom .review-filter{display:flex;align-items:center;gap:5px;margin:0;font-size:12px;white-space:nowrap}
+#results .review-controls-bottom #search-count{margin:0 0 0 auto;font-size:12px}
+#results .review-fields-pane article{flex:1;overflow:auto;min-height:0;padding:0 16px 16px;overscroll-behavior:contain;scroll-padding-block:12px;scrollbar-gutter:stable}
+#results .review-fields-pane article,.pdf-scroller{scrollbar-width:thin;scrollbar-color:#a8c3bd transparent}
+#results .overview-heading h3{font-size:13px;margin:12px 0 8px}
+#results .edit-group{padding:0;border:0;border-radius:0;margin:16px 0 0;min-width:0}
+#results .edit-group legend{padding:0;font-size:13px;color:#4b666f;font-weight:600}
+#results .edit-grid{grid-template-columns:minmax(0,1fr);gap:0}
+#results .edit-field{padding:9px 0;border:0;border-bottom:1px solid #e5ecec;border-radius:0}
+#results .edit-field>label{font-size:12px;margin-bottom:2px;color:#526873}
+#results .edit-field .field-display{background:transparent;border:1px solid transparent;padding:4px 44px 4px 0;min-height:34px;font-size:15px}
+#results .edit-field .field-control.with-confirm .field-display{padding-right:84px}
+#results .edit-field .field-control+small{margin:2px 0;font-size:11px}
+#results .edit-field .field-control button.field-edit-button{top:0}
+#results .edit-field.selected-field{background:#f0f8f5;border:1px solid #7cad9f;border-radius:8px;outline:none}
+#results .edit-field.verification-issue{background:#fffaf0;border:1px solid #e2c58e;border-radius:7px;padding:9px;margin:6px 0}
+.field-comparison{font-size:12px;margin-top:4px}
+.field-comparison>summary{cursor:pointer;color:#126d66;min-height:28px;padding-block:5px;width:fit-content}
+.field-comparison .ocr-readings{margin:8px 0;gap:8px;padding:10px;background:#f7faf9;border:1px solid #dce5e5;border-radius:6px}
+body .nav-document-actions .review-icon{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;min-height:38px;padding:0;border-radius:8px}
+body .nav-document-actions .review-icon::after{display:none}
+@media(max-width:1100px){#results{grid-template-columns:minmax(0,1fr)}#results>.summary-strip{justify-content:flex-start;gap:18px}.review-controls-top{flex-wrap:wrap}}
+@media(max-width:760px){main:has(> #results){padding:12px}#results{gap:10px}#results .review-heading #filename{font-size:20px}#results .review-mobile-switch{margin:0}#results .review-fields-controls{padding:10px 12px}#results .review-fields-pane article{padding-inline:12px}.review-controls-top h2{font-size:16px}#results .review-controls-top #search{min-width:120px}.review-controls-bottom{gap:8px}#results>.summary-strip{gap:12px}#results>.summary-strip>div,#results>.summary-strip .review-issues summary{font-size:11px;gap:5px}.field-comparison>summary{min-height:36px}}
+@media(max-width:900px){.topbar.has-drawer{flex-wrap:wrap;height:auto}.topbar.has-drawer .nav-document-actions{width:100%;flex-basis:100%}.nav-document-actions .review-actions{justify-content:flex-start}.nav-document-actions .review-action-group{flex-wrap:nowrap}}
+#results .overview-page{margin:0}
+#results .overview-heading{margin:0;padding:0}
+#results .edit-field{padding:10px 12px;border:1px solid transparent;border-bottom-color:#e5ecec;margin:4px 0}
+#results .edit-group legend{margin-bottom:6px}
+#results .edit-field.selected-field.verification-issue{border-color:#7cad9f;background:#fffaf0}
+#results .edit-field>.field-control+small{position:absolute;right:12px;top:10px;margin:0;max-width:45%;text-align:right}
+#results .edit-field>label{padding-right:45%;margin:0}
+#results .review-fields-pane .field-control .field-display{font-size:15px;padding-block:3px;min-height:32px}
+#results .field-comparison{margin-top:0}
+#results .field-comparison>summary{padding-block:4px;min-height:28px}

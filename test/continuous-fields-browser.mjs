@@ -31,7 +31,7 @@ try {
  const values=['SYNTHETIC PATIENT','11/23/1974','803 TEST AVENUE','DENVER','CO'];
  const fields=()=>labels.map((label,index)=>({group:'Patient',label,value:index<stage?values[index]:'',backgroundVerification:index<stage?'complete':undefined,fieldReady:index<stage,
    verificationPending:index>=stage,verificationQueued:index>stage,verificationActive:index===stage,
-   status:index<stage?'matched':'pending',verification:{status:index<stage?'passed':'pending'},bbox:{x0:10,y0:10,x1:100,y1:30}}));
+   ocrComparison:index<stage?{agreed:true,readings:[{reader:'RapidOCR',state:'read',text:values[index]},{reader:'Tesseract',state:'read',text:values[index]},{reader:'API model (Gemini)',state:'read',text:values[index]}]}:undefined,status:index<stage?'matched':'pending',verification:{status:index<stage?'passed':'pending'},bbox:{x0:10,y0:10,x1:100,y1:30}}));
  const result=()=>({id:'synthetic',name:'Sequential field example.pdf',fieldSequence:true,status:stage===5?'complete':'processing',total:1,previewRevision:stage+1,version,
    pages:[{number:1,type:'Professional claim',width:600,height:800,fields:fields(),serviceLines:[],warnings:[]}],message:'Checking one field',verification:stage===5?{issues:[]}:undefined});
  await page.route('**/api/**',async route=>{
@@ -58,15 +58,22 @@ try {
  await page.locator('#processing').waitFor();
  assert.equal(await page.locator('#results').count(),0);
  stage=1;
- await page.getByText(values[0],{exact:true}).waitFor();
+ await page.locator('.field-display').filter({hasText:values[0]}).waitFor();
  assert.equal(await page.locator('#processing').count(),0);
  assert.equal(await page.locator('.field-display').count(),1);
+ assert.equal(await page.locator('.field-comparison').count(),1);
+ assert.equal(await page.locator('.field-comparison[open]').count(),0);
+ await page.getByText('Compare readings',{exact:true}).click();
+ assert.ok(await page.getByRole('button',{name:'Accept Tesseract reading for Patient name'}).isEnabled());
+ await page.getByText('Compare readings',{exact:true}).click();
+ assert.equal(await page.locator('.topbar #edit-all').count(),1);
+ assert.equal(await page.locator('#results .review-actions').count(),0);
  assert.equal(await page.getByRole('button',{name:'Edit Patient name',exact:true}).isEnabled(),true);
  assert.equal(await page.locator('#download-excel').isDisabled(),true);
  await page.getByRole('button',{name:'Edit Patient name',exact:true}).click();
  await page.locator('[id="entry-0:0"]').fill('CORRECTED PATIENT');
  await page.locator('#save-edits').click();
- await page.getByText('CORRECTED PATIENT',{exact:true}).waitFor();
+ await page.locator('.field-display').filter({hasText:'CORRECTED PATIENT'}).waitFor();
  assert.equal(version,2);
  stage=2;
  await page.getByText('11-23-1974',{exact:true}).waitFor();
@@ -78,13 +85,30 @@ try {
  assert.equal(await page.locator('.field-display').count(),3);
  assert.ok(await page.getByText('Completed fields',{exact:true}).isVisible());
  stage=4;
- await page.getByText(values[3],{exact:true}).waitFor();
+ await page.locator('.field-display').filter({hasText:values[3]}).waitFor();
  assert.equal(await page.locator('.field-display').count(),4);
  stage=5;
  await page.waitForFunction(()=>!document.querySelector('#download-excel')?.disabled);
  assert.equal(await page.locator('.field-display').first().innerText(),'CORRECTED PATIENT');
  assert.equal(await page.locator('#download-excel').isEnabled(),true);
  assert.equal(await page.getByText('All three readers are checking this field',{exact:true}).count(),0);
+ await page.setViewportSize({width:1280,height:700});
+ await page.locator('#field-page-select').selectOption('0');
+ assert.ok(await page.getByRole('tab',{name:'Page text',exact:true}).isVisible());
+ await page.locator('#field-page-select').selectOption('-1');
+ const controls=page.locator('.review-fields-controls');
+ const before=await controls.boundingBox();
+ await page.locator('.review-fields-pane article').evaluate(e=>{e.scrollTop=e.scrollHeight;});
+ assert.ok(await page.locator('.review-fields-pane article').evaluate(e=>e.scrollTop>0));
+ assert.equal((await controls.boundingBox()).y,before.y);
+ await page.locator('.review-fields-pane article').evaluate(e=>{e.scrollTop=0;});
+ await page.screenshot({path:'tmp/field-sequence/compact-desktop.png'});
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:'tmp/field-sequence/compact-mobile.png'});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await page.getByRole('button',{name:'Original PDF',exact:true}).click();
+ await page.getByRole('button',{name:'Extracted fields',exact:true}).click();
+ assert.ok(await controls.isVisible());
  assert.deepEqual(errors,[]);
  console.log('PASS: name, DOB, address, city, state stream continuously, unfinished fields hidden, completed field editable during processing, saved edit survives polling and completion');
 }finally{await browser?.close();await new Promise(done=>server.close(done));}

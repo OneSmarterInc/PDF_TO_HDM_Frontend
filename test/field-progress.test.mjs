@@ -7,6 +7,7 @@ test('page OCR percentage is not presented as verified field progress',()=>{
  assert.equal(fieldProgressDisplay(locating).value,undefined);
  assert.match(fieldProgressDisplay(locating).label,/No field checks completed/);
  const verifying={...locating,processingPhase:'verifying',verified:1,message:'Checking Date of birth…'};
- assert.match(fieldProgressDisplay(verifying).label,/1 of 0 field checks complete/);
+ assert.match(fieldProgressDisplay(verifying).label,/0 fields ready to view/);
+ assert.match(fieldProgressDisplay(verifying).label,/further verification pending/);
  assert.notEqual(documentProgress(locating),documentProgress(verifying));
 });

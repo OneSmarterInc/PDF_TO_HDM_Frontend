@@ -27,16 +27,19 @@ try {
  const page=await browser.newPage({viewport:{width:1280,height:900}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
 
- let accepted=false;
+ let accepted=false,editedValue='',version=1;
  const readings=[{reader:'RapidOCR',state:'read',text:'JORDAN PEREZ'}, {reader:'Tesseract',state:'read',text:'JORDAN PEREZ',normalizedValue:'JORDAN PEREZ'}, {reader:'API model',state:'unavailable',text:''}];
- const result=()=>({id:'synthetic',name:'Review example.pdf',status:'processing',fieldSequence:true,version:accepted?2:1,total:1,
-  pages:[{number:1,type:'Professional claim',width:600,height:800,fields:[{fieldReady:true,backgroundVerification:'complete',group:'Patient',label:'Patient name',value:accepted?'JORDAN PEREZ':'',manuallyConfirmed:accepted,reviewed:accepted,verification:{status:'attention'},ocrComparison:{agreed:false,readings}}],serviceLines:[],warnings:[]}],verification:{issues:[]}});
+ const result=()=>({id:'synthetic',name:'Review example.pdf',status:'processing',fieldSequence:true,version,total:1,
+  pages:[{number:1,type:'Professional claim',width:600,height:800,fields:[{fieldReady:true,backgroundVerification:'complete',group:'Patient',label:'Patient name',value:accepted?'JORDAN PEREZ':editedValue,manuallyConfirmed:accepted,reviewed:accepted,verification:{status:'attention'},ocrComparison:{agreed:false,readings}}],serviceLines:[],warnings:[]}],verification:{issues:[]}});
  await page.route('**/api/**',async route=>{
   const u=new URL(route.request().url());
   if(u.pathname==='/api/auth/me')return route.fulfill({json:{csrf:'synthetic',user:{id:'qa',full_name:'Synthetic QA',role:'user',must_change_password:false}}});
   if(u.pathname==='/api/documents/synthetic'){
    if(route.request().method()==='PATCH'){
-    assert.deepEqual(route.request().postDataJSON(),{page:0,field:0,acceptReading:1,version:1});accepted=true;
+    const payload=route.request().postDataJSON();
+    if('value' in payload){assert.deepEqual(payload,{page:0,field:0,value:'JORDAN PEREZ EDITED',version});editedValue=payload.value;}
+    else {assert.deepEqual(payload,{page:0,field:0,acceptReading:1,version});accepted=true;}
+    version++;
    }
    return route.fulfill({json:result()});
   }
@@ -44,7 +47,7 @@ try {
   return route.fulfill({json:{}});
  });
  await page.goto(origin+'/portal?document=synthetic');
- await page.getByText('Compare OCR readings',{exact:true}).click();
+ await page.getByText('Compare readings',{exact:true}).click();
  assert.equal(await page.getByText('DOCUMENT OVERVIEW',{exact:true}).count(),0);
  assert.equal(await page.getByText('Field-by-field results',{exact:true}).count(),0);
  const tick=page.getByRole('button',{name:'Accept Tesseract reading for Patient name'});
@@ -55,6 +58,19 @@ try {
  await page.setViewportSize({width:390,height:844});
  await page.screenshot({path:'tmp/accept-reading/mobile.png',fullPage:true});
  await tick.click();
+ await page.getByRole('dialog').getByRole('button',{name:'Edit Patient name',exact:true}).click();
+ assert.equal(accepted,false);assert.equal(version,1);
+ const input=page.locator('[id="entry-0:0"]');
+ assert.equal(await input.inputValue(),'JORDAN PEREZ');
+ await input.fill('JORDAN PEREZ EDITED');
+ await page.getByRole('button',{name:'Save changes',exact:true}).click();
+ await page.getByText('JORDAN PEREZ EDITED',{exact:true}).waitFor();
+ assert.equal(version,2);
+ await tick.click();
+ await page.getByRole('button',{name:'Cancel',exact:true}).click();
+ assert.equal(version,2);
+ await tick.click();
+ await page.screenshot({path:'tmp/accept-reading/edit-popup-mobile.png',fullPage:true});
  await page.getByRole('button',{name:'Confirm as correct',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#stat-review')?.textContent==='0');
  assert.equal(await page.locator('.field-display').first().innerText(),'JORDAN PEREZ');
