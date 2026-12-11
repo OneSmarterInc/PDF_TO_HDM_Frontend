@@ -18,7 +18,14 @@ export function createProgressPolling(initialDelay) {
 
 export function documentProgress(job) {
  return JSON.stringify([job.status, job.message, job.completed, job.total,
-  job.pageProgress, job.verified, job.verifyTotal, job.pageEngines, job.previewRevision]);
+  job.pageProgress, job.verified, job.verifyTotal, job.pageEngines, job.previewRevision, job.processingPhase]);
+}
+
+export function fieldProgressDisplay(job){
+ if(job.processingPhase==='locating')return {title:'LOCATING FIELDS',label:'Locating field boxes. No fields verified yet.',value:undefined};
+ if(job.processingPhase==='verifying')return {title:'VERIFYING FIELDS',label:`${job.verified||0} fields verified. ${job.message||'Checking with all three readers…'}`,value:undefined};
+ if(job.processingPhase==='finalizing')return {title:'FINAL CHECKS',label:job.message,value:undefined};
+ return null;
 }
 
 export function batchProgress(rows) {

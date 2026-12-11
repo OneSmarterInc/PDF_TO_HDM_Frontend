@@ -4,7 +4,7 @@ import OcrSettings from './ocr-settings.jsx';
 import PdfViewer from './pdf-viewer.jsx';
 import Batch, {batchHref} from './batch.jsx';
 import {formatFieldDate} from './date-format.js';
-import {createProgressPolling,documentProgress} from './progress-polling.js';
+import {createProgressPolling,documentProgress,fieldProgressDisplay} from './progress-polling.js';
 const ellipsisIcon='/icons/ellipsis.svg';
 const switchIcon='/icons/repeat-2.svg';
 const undoIcon='/icons/undo-2.svg';
@@ -43,6 +43,7 @@ function Processing({job,started,lastChange,statusUnavailable,onCancel,onReplace
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
  const failed=job.status==='error',queued=job.status==='queued';
  const seconds=Math.max(0,Math.floor((now-(Date.parse(job.created_at)||started))/1000));
+ const phaseDisplay=fieldProgressDisplay(job);
  const verifying=job.verifyTotal&&job.message?.startsWith('Zooming');
  const modelReading=job.verifyTotal&&job.message?.match(/^Reading the field crops with (.+)…$/)?.[1];
  const fieldProgress=(verifying||modelReading)?(job.verified||0)/job.verifyTotal:0;
@@ -50,10 +51,10 @@ function Processing({job,started,lastChange,statusUnavailable,onCancel,onReplace
  const progressLabel=modelReading?`${modelReading} reading fields: ${job.verified||0} of ${job.verifyTotal}`:verifying?`Checking extracted fields: ${job.verified||0} of ${job.verifyTotal}`:job.message;
  return <section id="processing" aria-labelledby="processing-name">
   <div className="spinner" aria-hidden="true" hidden={failed||statusUnavailable}/>
-  <div className="eyebrow">{failed?'DOCUMENT PROCESSING FAILED':queued?'IN THE PROCESSING QUEUE':job.id?'READING YOUR DOCUMENT':'UPLOADING YOUR PDF'}</div>
+  <div className="eyebrow">{failed?'DOCUMENT PROCESSING FAILED':queued?'IN THE PROCESSING QUEUE':phaseDisplay?.title||(job.id?'READING YOUR DOCUMENT':'UPLOADING YOUR PDF')}</div>
   <h1 id="processing-name">{job.name||'Document progress'}</h1>
-  <p id="progress-label" role="status">{progressLabel}</p>
-  <progress id="progress" hidden={failed||statusUnavailable} aria-label="Document processing progress" max="100" value={value}/>
+  <p id="progress-label" role="status">{failed?job.message:phaseDisplay?.label||progressLabel}</p>
+  <progress id="progress" hidden={failed||statusUnavailable} aria-label={phaseDisplay?.title||'Document processing progress'} max="100" value={phaseDisplay?phaseDisplay.value:value}/>
   {!failed&&<p className="muted"><span id="elapsed">{Math.floor(seconds/60)}m {seconds%60}s elapsed</span> · {job.id?'Processing on this server':'Keep this page open until the upload finishes.'}</p>}
   {job.id&&!failed&&<p className="muted">You can keep using the portal and reopen this PDF from My documents.</p>}
   <p id="slow-note" className="notice" hidden={failed||statusUnavailable||now-lastChange<45000}>This step is taking longer than usual.</p>
@@ -416,7 +417,7 @@ function Results({doc,setDoc,error,onClose}){
     </div>
    </div>
   </div>
-  {background&&<p className="notice" role="status">{doc.status==='error'?'Verification stopped. These results are incomplete; check the original PDF.':doc.fieldSequence?'Fields are checked one at a time by RapidOCR, Tesseract and the API model. Each result appears after all three readings finish. Editing and exports unlock when the document is complete.':`You can read the extracted data now. Verification is running in the background for ${fields.filter(f=>f.verificationPending).length} fields. Values may change as checks finish. Editing and exports unlock when processing completes.`}</p>}
+  {background&&<p className="notice" role="status">{doc.status==='error'?'Verification stopped. These results are incomplete; check the original PDF.':doc.fieldSequence?`${fields.filter(f=>f.backgroundVerification==='complete').length} field checks complete. ${doc.message||'Verifying fields with all three readers…'} More results appear as each check finishes. Editing and exports unlock when the document is complete.`:`You can read the extracted data now. Verification is running in the background for ${fields.filter(f=>f.verificationPending).length} fields. Values may change as checks finish. Editing and exports unlock when processing completes.`}</p>}
   <div className="summary-strip" aria-label="Document summary">
    {[['Pages','pages',doc.pages.length],['Extracted fields','fields',fields.length],['Service lines','services',doc.pages.reduce((n,p)=>n+(p.serviceLines?.length||0),0)]].map(([label,id,value])=><div key={id}><span>{label}</span><strong id={'stat-'+id}>{value}</strong></div>)}
    {v?.issues?.length?<details className="review-issues review-popover" onKeyDown={escapePopover}>
