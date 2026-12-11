@@ -22,8 +22,9 @@ export function documentProgress(job) {
 }
 
 export function fieldProgressDisplay(job){
- if(job.processingPhase==='locating')return {title:'LOCATING FIELDS',label:'Locating field boxes. No fields verified yet.',value:undefined};
- if(job.processingPhase==='verifying')return {title:'VERIFYING FIELDS',label:`${job.verified||0} fields verified. ${job.message||'Checking with all three readers…'}`,value:undefined};
+ if(job.processingPhase==='locating')return {title:'LOCATING FIELDS',label:'Locating field boxes. No field checks completed yet.',value:undefined};
+ if(job.processingPhase==='verifying')return {title:'CHECKING FIELDS',label:`${job.fieldsChecked??job.verified??0} of ${job.fieldsFound??job.verifyTotal??0} field checks complete. A completed check may still need review. ${job.message||''}`,value:undefined};
+ if(job.processingPhase==='coverage')return {title:'CHECKING PAGE COVERAGE',label:job.message,value:undefined};
  if(job.processingPhase==='finalizing')return {title:'FINAL CHECKS',label:job.message,value:undefined};
  return null;
 }
