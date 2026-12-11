@@ -409,8 +409,8 @@ body .review-issues ul button {width:100%;min-height:36px;padding:6px 8px;text-a
 main:has(> #results){padding:16px 24px}
 #results{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px;row-gap:12px}
 #results>.workspace,#results>.notice,#results>.review-mobile-switch{grid-column:1/-1}
-#results>.review-heading{margin:0;min-width:0;align-self:center}
-#results .review-heading #filename{font-size:23px;letter-spacing:-.4px}
+#results>.review-heading{margin:0;padding-bottom:4px;min-width:0;align-self:center}
+#results .review-heading #filename{font-size:23px;letter-spacing:-.4px;margin-bottom:8px}
 #results .review-heading #document-meta{margin:3px 0}
 #results>.summary-strip{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:16px;border:0;background:transparent;margin:0;align-self:center;overflow:visible}
 #results>.summary-strip>div,#results>.summary-strip>details{border:0;background:transparent}

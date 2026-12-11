@@ -406,7 +406,6 @@ function Results({doc,setDoc,error,onClose}){
   <div className="result-heading review-heading">
    <div className="review-document-info">
     <h1 id="filename">{doc.name}</h1>
-    <p id="document-meta">{doc.pages.length}{background?' of '+(doc.total||doc.pages.length):''} pages · {background?'Early OCR results':doc.reviewApplied?'Saved review of this exact PDF · Checked against original':'English OCR · All original pages included'}</p>
     <div className="review-context">
      {doc.batch_id&&<nav className="review-batch-navigation" aria-label="Batch documents">
       <a className="action-button" href={batchHref(doc.batch_id)}><Icon name="files" size={16}/>View batch</a>
