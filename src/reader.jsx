@@ -4,6 +4,7 @@ import OcrSettings from './ocr-settings.jsx';
 import PdfViewer from './pdf-viewer.jsx';
 import Batch, {batchHref} from './batch.jsx';
 import {formatFieldDate} from './date-format.js';
+import {createProgressPolling,documentProgress} from './progress-polling.js';
 const ellipsisIcon='/icons/ellipsis.svg';
 const switchIcon='/icons/repeat-2.svg';
 const undoIcon='/icons/undo-2.svg';
@@ -70,7 +71,8 @@ export default function Reader(){
  const [batch,setBatch] = useState(()=>new URLSearchParams(location.search).get('batch'));
  const [batchFiles,setBatchFiles] = useState([]);
  const [statusUnavailable,setStatusUnavailable] = useState(false);
- const active=useRef(null),timer=useRef(null),alive=useRef(true),lastStage=useRef(''),uploading=useRef(false),pollAttempt=useRef(0);
+ const active=useRef(null),timer=useRef(null),alive=useRef(true),uploading=useRef(false),pollAttempt=useRef(0);
+ const [progressPolling] = useState(() => createProgressPolling(1000));
  function forgetDocument() {
   active.current = null;
   clearTimeout(timer.current);
@@ -100,16 +102,14 @@ export default function Reader(){
    }
    setStage('processing');
    if (data.status === 'error') return;
-   const next = [data.message,data.completed,data.pageProgress,data.verified].join('|');
-   if (next !== lastStage.current) {
-    lastStage.current = next;
-    setLastChange(Date.now());
-   }
-   timer.current = setTimeout(() => poll(id), 1000);
+   const {changed,delay} = progressPolling.observe(documentProgress(data));
+   if (changed) setLastChange(Date.now());
+   timer.current = setTimeout(() => poll(id), delay);
   } catch (error) {
    if (!isCurrent()) return;
    if (error.status === 404) forgetDocument();
    else {
+    progressPolling.reset();
     setDoc(doc => ({...doc,id,message:'Progress is temporarily unavailable. Retry status or check My documents.'}));
     setStatusUnavailable(true);
     setStage('processing');
@@ -134,6 +134,7 @@ export default function Reader(){
   setStage('batch');
  }
  function openDocument(id) {
+  progressPolling.reset();
   setDuplicate(null);
   setPending(null);
   active.current = id;
