@@ -29,8 +29,8 @@ try {
 
  let accepted=false;
  const readings=[{reader:'RapidOCR',state:'read',text:'JORDAN PEREZ'}, {reader:'Tesseract',state:'read',text:'JORDAN PEREZ',normalizedValue:'JORDAN PEREZ'}, {reader:'API model',state:'unavailable',text:''}];
- const result=()=>({id:'synthetic',name:'Review example.pdf',status:'complete',version:accepted?2:1,total:1,
-  pages:[{number:1,type:'Professional claim',width:600,height:800,fields:[{group:'Patient',label:'Patient name',value:accepted?'JORDAN PEREZ':'',manuallyConfirmed:accepted,reviewed:accepted,verification:{status:'attention'},ocrComparison:{agreed:false,readings}}],serviceLines:[],warnings:[]}],verification:{issues:[]}});
+ const result=()=>({id:'synthetic',name:'Review example.pdf',status:'processing',fieldSequence:true,version:accepted?2:1,total:1,
+  pages:[{number:1,type:'Professional claim',width:600,height:800,fields:[{fieldReady:true,backgroundVerification:'complete',group:'Patient',label:'Patient name',value:accepted?'JORDAN PEREZ':'',manuallyConfirmed:accepted,reviewed:accepted,verification:{status:'attention'},ocrComparison:{agreed:false,readings}}],serviceLines:[],warnings:[]}],verification:{issues:[]}});
  await page.route('**/api/**',async route=>{
   const u=new URL(route.request().url());
   if(u.pathname==='/api/auth/me')return route.fulfill({json:{csrf:'synthetic',user:{id:'qa',full_name:'Synthetic QA',role:'user',must_change_password:false}}});

@@ -26,47 +26,65 @@ try {
  browser=await chromium.launch({channel:'chrome'});
  const page=await browser.newPage({viewport:{width:1280,height:900}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- let stage=0;
+ let stage=0,version=1;
  const labels=['Patient name','Date of birth','Address','City','State'];
  const values=['SYNTHETIC PATIENT','11/23/1974','803 TEST AVENUE','DENVER','CO'];
- const fields=()=>labels.map((label,index)=>({group:'Patient',label,value:index<stage?values[index]:'',backgroundVerification:index<stage?'complete':undefined,
+ const fields=()=>labels.map((label,index)=>({group:'Patient',label,value:index<stage?values[index]:'',backgroundVerification:index<stage?'complete':undefined,fieldReady:index<stage,
    verificationPending:index>=stage,verificationQueued:index>stage,verificationActive:index===stage,
    status:index<stage?'matched':'pending',verification:{status:index<stage?'passed':'pending'},bbox:{x0:10,y0:10,x1:100,y1:30}}));
- const result=()=>({id:'synthetic',name:'Sequential field example.pdf',fieldSequence:true,status:stage===5?'complete':'processing',total:1,previewRevision:stage+1,version:1,
+ const result=()=>({id:'synthetic',name:'Sequential field example.pdf',fieldSequence:true,status:stage===5?'complete':'processing',total:1,previewRevision:stage+1,version,
    pages:[{number:1,type:'Professional claim',width:600,height:800,fields:fields(),serviceLines:[],warnings:[]}],message:'Checking one field',verification:stage===5?{issues:[]}:undefined});
  await page.route('**/api/**',async route=>{
   const u=new URL(route.request().url());
   if(u.pathname==='/api/auth/me')return route.fulfill({json:{csrf:'synthetic',user:{id:'synthetic-user',full_name:'Synthetic QA',role:'user',must_change_password:false}}});
-  if(u.pathname==='/api/documents/synthetic')return route.fulfill({json:u.searchParams.has('progress')&&stage!==5?{id:'synthetic',status:'processing',previewRevision:stage+1,partialResultsAvailable:true}:result()});
+  if(u.pathname==='/api/documents/synthetic'){
+   if(route.request().method()==='PATCH'){
+    const payload=route.request().postDataJSON();assert.equal(payload.version,version);
+    assert.equal(payload.page,0);assert.equal(payload.field,0);assert.equal(stage,1);
+    values[0]=payload.value;version++;
+    return route.fulfill({json:result()});
+   }
+   return route.fulfill({json:u.searchParams.has('progress')&&stage!==5?{id:'synthetic',status:'processing',previewRevision:stage+1,version,partialResultsAvailable:true}:result()});
+  }
   if(u.pathname.endsWith('.png'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="white"/><text x="30" y="60">Synthetic test page</text></svg>'});
   return route.fulfill({json:{}});
  });
  await page.goto(origin+'/portal?document=synthetic');
- await page.getByText('All three readers are checking this field',{exact:true}).waitFor();
- assert.equal(await page.locator('#stat-review').innerText(),'0');
- assert.equal(await page.locator('.field-display').nth(0).innerText(),'Reading this field…');
- assert.equal(await page.locator('.field-display').nth(1).innerText(),'Waiting for this field');
- assert.equal(await page.locator('#edit-all').isDisabled(),true);
+ await page.locator('#processing').waitFor();
+ assert.equal(await page.locator('#results').count(),0);
+ assert.equal(await page.locator('.field-display').count(),0);
+ // Reopening an in-progress document with rendered pages must keep the loader.
+ await page.reload();
+ await page.locator('#processing').waitFor();
+ assert.equal(await page.locator('#results').count(),0);
  stage=1;
  await page.getByText(values[0],{exact:true}).waitFor();
- assert.equal(await page.locator('.field-display').nth(1).innerText(),'Reading this field…');
- assert.equal(await page.locator('.field-display').nth(2).innerText(),'Waiting for this field');
+ assert.equal(await page.locator('#processing').count(),0);
+ assert.equal(await page.locator('.field-display').count(),1);
+ assert.equal(await page.getByRole('button',{name:'Edit Patient name',exact:true}).isEnabled(),true);
+ assert.equal(await page.locator('#download-excel').isDisabled(),true);
+ await page.getByRole('button',{name:'Edit Patient name',exact:true}).click();
+ await page.locator('[id="entry-0:0"]').fill('CORRECTED PATIENT');
+ await page.locator('#save-edits').click();
+ await page.getByText('CORRECTED PATIENT',{exact:true}).waitFor();
+ assert.equal(version,2);
  stage=2;
  await page.getByText('11-23-1974',{exact:true}).waitFor();
- assert.equal(await page.locator('.field-display').nth(2).innerText(),'Reading this field…');
+ assert.equal(await page.locator('.field-display').count(),2);
  await mkdir('tmp/field-sequence',{recursive:true});
  await page.screenshot({path:'tmp/field-sequence/in-progress.png'});
  stage=3;
  await page.getByRole('button',{name:'Address: '+values[2]+'. Show in original',exact:true}).waitFor();
- assert.equal(await page.locator('.field-display').nth(3).innerText(),'Reading this field\u2026');
- assert.ok(await page.getByText('Fields found',{exact:true}).isVisible());
+ assert.equal(await page.locator('.field-display').count(),3);
+ assert.ok(await page.getByText('Completed fields',{exact:true}).isVisible());
  stage=4;
  await page.getByText(values[3],{exact:true}).waitFor();
- assert.equal(await page.locator('.field-display').nth(4).innerText(),'Reading this field\u2026');
+ assert.equal(await page.locator('.field-display').count(),4);
  stage=5;
- await page.waitForFunction(()=>!document.querySelector('#edit-all')?.disabled);
+ await page.waitForFunction(()=>!document.querySelector('#download-excel')?.disabled);
+ assert.equal(await page.locator('.field-display').first().innerText(),'CORRECTED PATIENT');
  assert.equal(await page.locator('#download-excel').isEnabled(),true);
  assert.equal(await page.getByText('All three readers are checking this field',{exact:true}).count(),0);
  assert.deepEqual(errors,[]);
- console.log('PASS: name, DOB, address, city, state stream continuously, no early values, no false review count, final controls unlock');
+ console.log('PASS: name, DOB, address, city, state stream continuously, unfinished fields hidden, completed field editable during processing, saved edit survives polling and completion');
 }finally{await browser?.close();await new Promise(done=>server.close(done));}
