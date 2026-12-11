@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {batchProgress, createProgressPolling, documentProgress} from '../src/progress-polling.js';
 
+test('a new provisional field snapshot restores fast polling',()=>{
+ const cadence=createProgressPolling(1000);
+ const job={status:'processing',previewRevision:1};
+ cadence.observe(documentProgress(job));cadence.observe(documentProgress(job));
+ assert.deepEqual(cadence.observe(documentProgress({...job,previewRevision:2})),{changed:true,delay:1000});
+});
+
 test('single-document polling slows during unchanged progress and resumes on a field update', () => {
  const cadence = createProgressPolling(1000);
  const job = {status:'processing', message:'Reading fields', verified:2, verifyTotal:10};

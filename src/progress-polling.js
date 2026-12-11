@@ -18,7 +18,7 @@ export function createProgressPolling(initialDelay) {
 
 export function documentProgress(job) {
  return JSON.stringify([job.status, job.message, job.completed, job.total,
-  job.pageProgress, job.verified, job.verifyTotal, job.pageEngines]);
+  job.pageProgress, job.verified, job.verifyTotal, job.pageEngines, job.previewRevision]);
 }
 
 export function batchProgress(rows) {

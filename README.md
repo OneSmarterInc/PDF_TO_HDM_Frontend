@@ -22,6 +22,8 @@ For development, copy `.env.example` to `.env.local`. Set `API_PROXY_TARGET` to 
 
 ## Connection contract
 
+During extraction, the reader displays provisional fields and a per-field background-verification message. It polls compact progress and refreshes field snapshots when `previewRevision` changes. Pending verification is not counted as Needs review. Editing and exports remain disabled until completion; checked fields replace provisional values as background readers finish. Deploy the matching backend to enable progressive results.
+
 Set `VITE_API_BASE_URL` at build time. The production default is the same-origin path `/api`. Route `/api` and `/api/*` to the backend, and other paths to the frontend. The frontend uses that base for API requests, thumbnails, original PDFs and downloads. Session cookies remain HTTP-only and writes include the backend-issued CSRF token.
 
 For an explicitly approved separate HTTPS API host, set `VITE_API_BASE_URL` to its HTTPS URL ending in `/api`, set the backend's `API_ORIGIN` to the API origin, and allow the exact frontend origin through `FRONTEND_ALLOWED_ORIGINS`. This option requires same-site HTTPS hostnames so the existing Strict cookie remains usable. The container builds CSP for that API host. Neither CORS nor the frontend UI grants access to backend data. The preferred AWS route uses one public origin and no browser CORS.
@@ -40,7 +42,7 @@ docker build --platform linux/amd64 --build-arg VITE_API_BASE_URL=/api -t pdf-to
 
 The image serves the SPA on port 8080 as an unprivileged user. Its `/healthz` checks only the frontend. `deploy/aws-cloudformation.json` deploys the frontend ECS service using a digest-pinned image and the backend stack's shared HTTPS listener and cluster outputs. The frontend target group probes its own `/healthz`. Listener priority 100 sends the remaining paths to the frontend. The backend's priority 10 owns `/api`. Test or deploy the backend first, then deploy the frontend and run the synthetic browser integration against the public entry point.
 
-To run the browser integration, use a fresh synthetic environment, two ordinary test users without pending password changes, and three distinct synthetic PDF paths. Run `npx playwright install chromium` if Chromium is not already available. Supply the values through the local environment:
+To run the browser integration, use a fresh synthetic environment with a default OCR API provider or connected keys for both test users. Use two ordinary users without pending password changes and three distinct synthetic PDF paths. Run `npx playwright install chromium` if Chromium is not already available. Supply the values through the local environment:
 
 | Variable | Purpose |
 | --- | --- |

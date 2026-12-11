@@ -33,7 +33,10 @@ async function document(id) {
  assert.ok(fields.length,'Fixture did not exercise the three-reader field path');
  for(const field of fields){
   const evidence=field.ocrComparison;
-  assert.deepEqual(evidence.readings.map(reading=>reading.reader),['RapidOCR','Tesseract','OvisOCR3']);
+  const readers=evidence.readings.map(reading=>reading.reader);
+  assert.equal(readers.length,3);
+  assert.deepEqual(readers.slice(0,2),['RapidOCR','Tesseract']);
+  assert.match(readers[2],/^API model \(.+\)$/);
   if(evidence.agreed)assert.ok(evidence.complete&&evidence.readings.every(reading=>reading.state==='read'));
   else assert.ok(!field.value&&field.verification.status==='attention');
  }
