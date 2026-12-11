@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, Icon, Modal, request, useSession} from './shared.jsx';
+import {batchProgress, createProgressPolling} from './progress-polling.js';
 
 const maxFiles = 20;
 const processing = status => ['queued', 'processing'].includes(status);
@@ -100,11 +101,14 @@ export default function Batch({files, savedId, onBack}) {
  useEffect(() => {
   if (!submitted) return;
   const controller = new AbortController();
+  const cadence = createProgressPolling(2500);
   let timer;
   async function poll() {
    const result = await refresh(controller.signal);
    if (!controller.signal.aborted && (busy || !result || result.some(row => processing(row.status)))) {
-    timer = setTimeout(poll, 2500);
+    if (!result) cadence.reset();
+    const delay = result ? cadence.observe(batchProgress(result)).delay : 2500;
+    timer = setTimeout(poll, delay);
    }
   }
   void poll();
@@ -165,7 +169,7 @@ export default function Batch({files, savedId, onBack}) {
     break;
    }
   }
-  if (mounted.current) {setBusy(false); void refresh();}
+  if (mounted.current) setBusy(false);
  }
 
  async function cancelDocument(row) {
