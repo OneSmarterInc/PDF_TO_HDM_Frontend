@@ -491,8 +491,3 @@ body .nav-document-actions .review-icon::after{display:none}
 .ai-check-dialog .ai-dialog-footer button { min-width:88px; min-height:44px; }
 @media(max-width:480px) { .ai-check-dialog { padding:20px; } .ai-check-dialog h2 { font-size:21px; } .ai-check-dialog .ai-method-options { grid-template-columns:1fr; gap:10px; } }
 @media (prefers-reduced-motion:reduce) { .ai-check-spinner { animation:none; } }
-.field-review-reason { margin:4px 0 6px; font-size:12px; line-height:1.5; color:#85520c; }
-.reading-explanation { display:block; margin-top:4px; color:#526b73; font-size:11px; line-height:1.5; }
-.reading-difference { background:#fff0b8; color:inherit; border-radius:2px; }
-.field-row-context { display:block; color:#526b73; font-size:11px; margin:2px 0; }
-#results .field-ai-check>.text-button { padding:6px 12px; min-height:34px; font-size:12px; }
