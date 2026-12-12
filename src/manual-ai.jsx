@@ -1,0 +1,87 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {request,jsonOptions,Modal,Icon} from './shared.jsx';
+
+const names={openai:'OpenAI',claude:'Claude',gemini:'Gemini'};
+const pending=state=>['preparing','queued','running'].includes(state?.status);
+export function useManualAi(documentId){
+ const [checks,setChecks]=useState({}),[target,setTarget]=useState(null);
+ const [connection,setConnection]=useState(null);
+ const active=Object.entries(checks).filter(([,s])=>pending(s)).map(([key,s])=>[key,s.id]);
+ const activeKey=JSON.stringify(active);
+ useEffect(()=>{
+  const controller=new AbortController();let timer;
+  async function poll(){
+   await Promise.all(JSON.parse(activeKey).map(async([key,id])=>{
+    try{
+     const state=await request('/api/ai/checks/'+id,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+     if(!controller.signal.aborted)setChecks(old=>old[key]?.id===id?{...old,[key]:state}:old);
+    }catch(error){
+     if(!controller.signal.aborted)setChecks(old=>old[key]?.id===id?{...old,[key]:{...old[key],...(error.status===404?{status:'error',error:error.message}:{pollError:'AI progress unavailable. Retrying…'})}}:old);
+    }
+   }));
+   if(!controller.signal.aborted)timer=setTimeout(poll,2000);
+  }
+  if(JSON.parse(activeKey).length)void poll();
+  return()=>{controller.abort();clearTimeout(timer);};
+ },[activeKey]);
+ async function start(method,connected){
+  const state=await request('/api/ai/checks',{...jsonOptions('POST',{documentId,page:target.pi,field:target.fi,method,...(connected?{connection:connected.connection}:{})}),signal:AbortSignal.timeout(15000)});
+  setChecks(old=>({...old,[target.pi+':'+target.fi]:state}));setTarget(null);
+ }
+ async function cancel(key){
+  const state=checks[key];
+  try{const result=await request('/api/ai/checks/'+state.id,{method:'DELETE',signal:AbortSignal.timeout(15000)});setChecks(old=>({...old,[key]:result}));}
+  catch(error){setChecks(old=>({...old,[key]:{...old[key],pollError:error.message}}));}
+ }
+ return {checks,target,setTarget,start,cancel,connection,setConnection};
+}
+
+export function AiDialog({ai}){
+ const [method,setMethod]=useState(null),[provider,setProvider]=useState(ai.connection?.method||'gemini');
+ const [key,setKey]=useState(''),[visible,setVisible]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[options,setOptions]=useState(null);
+ const lock=useRef(false);
+ useEffect(()=>{const c=new AbortController();request('/api/ai/options',{signal:c.signal}).then(setOptions).catch(e=>{if(!c.signal.aborted)setError(e.message);});return()=>c.abort();},[]);
+ async function startLocal(){
+  if(lock.current)return;lock.current=true;setBusy(true);setError('');setMethod('local');
+  try{await ai.start('local');}catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+ }
+ async function connect(event){
+  event.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');
+  try{
+   let connected=ai.connection;
+   if(key.trim()||connected?.method!==provider){
+    connected=await request('/api/ai/connections',{...jsonOptions('POST',{provider,apiKey:key.trim()}),signal:AbortSignal.timeout(20000)});
+    ai.setConnection(connected);setKey('');setVisible(false);
+   }
+   await ai.start('api',connected);
+  }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+ }
+ return <Modal labelledBy="ai-check-title" onClose={()=>{if(!busy)ai.setTarget(null);}} className="ai-check-dialog">
+  <h2 id="ai-check-title">Check {ai.target.label} with AI</h2>
+  <p>Read this field from its original PDF image. The result will appear beneath the field for you to review.</p>
+  <div className="form-actions"><button type="button" disabled={busy} onClick={()=>setMethod('api')}>API provider</button><button type="button" disabled={busy||!options?.localAvailable} onClick={startLocal}>Server model · OvisOCR3</button></div>
+  {options&&!options.localAvailable&&<p className="muted">Server model is not configured on this server.</p>}
+  {method==='api'&&<form onSubmit={connect}>
+   <label htmlFor="manual-ai-provider">Provider</label><select id="manual-ai-provider" disabled={busy} value={provider} onChange={e=>{setProvider(e.target.value);setKey('');setVisible(false);}}>{Object.entries(names).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
+   <label htmlFor="manual-ai-key">API key</label><div className="password-control"><input id="manual-ai-key" type={visible?'text':'password'} value={key} onChange={e=>setKey(e.target.value)} autoComplete="off" spellCheck={false} maxLength={512} disabled={busy} required={ai.connection?.method!==provider} placeholder={ai.connection?.method===provider?'Connected for this session · enter to replace':'Enter API key'}/><button type="button" className="password-toggle" aria-label={visible?'Hide API key':'Show API key'} aria-pressed={visible} onClick={()=>setVisible(v=>!v)}><Icon name={visible?'eye-off':'eye'}/></button></div>
+   <p className="muted">Only this field image is sent to the selected provider. The key is held temporarily on the server, not saved in browser storage. Provider charges may apply.</p>
+   <button type="submit" className="primary" disabled={busy}>{busy?'Connecting and starting…':ai.connection?.method===provider&&!key?'Check with connected API':'Connect and check'}</button>
+  </form>}
+  {busy&&method==='local'&&<p role="status">Starting server model check…</p>}
+  {error&&<p role="alert" className="toast error">{error}</p>}
+  <button type="button" disabled={busy} onClick={()=>ai.setTarget(null)}>Close</button>
+ </Modal>;
+}
+
+export function AiFieldCheck({state,field,disabled,onOpen,onCancel,onUse}){
+ const running=pending(state),result=state?.result;
+ const method=names[state?.method]||state?.method;
+ return <div className="field-ai-check">
+  <button type="button" className="text-button" disabled={disabled||running} onClick={onOpen} aria-label={'Check '+field.label+' with AI'}>Check with AI</button>
+  {running&&<div className="ai-check-progress" role="status"><span className="ai-check-spinner" aria-hidden="true"/>{state.pollError||`${state.status==='running'?'Checking':'Queued to check'} using ${method}…`} <button type="button" onClick={onCancel}>Cancel AI check</button></div>}
+  {state?.status==='complete'&&<div className="ai-check-result" role="status"><strong>{method}</strong>: {result?.state==='read'?(result.text||'Blank'):result?.state==='unreadable'?'Could not read this field reliably':`Unavailable${result?.error?' ('+result.error+')':''}. Retry the check.`}
+   {result?.state==='read'&&<><p className="muted">{result.originalValue!==(field.value||'')?'The field changed after this check started. Review before using this result.':result.matches?'Matches the value at the time of checking.':'Different from the value at the time of checking. Review against the PDF.'}</p><button type="button" disabled={disabled} onClick={()=>onUse(result.text)}>Use this reading</button></>}
+  </div>}
+  {['error','cancelled'].includes(state?.status)&&<p role="status">{state.error||'AI check cancelled.'}</p>}
+ </div>;
+}

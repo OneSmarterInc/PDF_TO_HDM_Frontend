@@ -460,3 +460,15 @@ body .nav-document-actions .review-icon::after{display:none}
 #results .review-fields-pane .field-control .field-display{font-size:15px;padding-block:3px;min-height:32px}
 #results .field-comparison{margin-top:0}
 #results .field-comparison>summary{padding-block:4px;min-height:28px}
+
+/* Optional AI checks remain independent of the document's OCR status. */
+.field-ai-check { margin: 6px 0; font-size: .9rem; }
+.ai-check-progress { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.ai-check-spinner { width:14px; height:14px; border:2px solid #cde7e3; border-top-color:#00857d; border-radius:50%; animation:ai-check-spin 1s linear infinite; }
+@keyframes ai-check-spin { to { transform:rotate(360deg); } }
+.ai-check-result { margin-top:6px; padding:10px; background:#f1f8f7; border-radius:6px; overflow-wrap:anywhere; }
+.ai-check-result p { margin:6px 0; }
+.ai-check-dialog { max-width:560px; }
+.ai-check-dialog form { display:grid; gap:10px; margin:16px 0; }
+.ai-check-dialog .password-control input { width:100%; }
+@media (prefers-reduced-motion:reduce) { .ai-check-spinner { animation:none; } }
