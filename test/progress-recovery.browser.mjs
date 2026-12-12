@@ -24,7 +24,9 @@ await page.route('**/api/**',async route=>{
   requests++;
   if(mode==='outage')return send({error:'The document service is temporarily unavailable. Please retry shortly.'},503);
   if(mode==='network')return route.abort('failed');
-  if(mode==='queued')return send({...doc,status:'queued',pages:[],partialResultsAvailable:false});
+  if(mode==='queued')return send({...doc,status:'queued',pages:[],partialResultsAvailable:false,previewRevision:0});
+  if(mode==='missing')return send({id:doc.id,status:'processing',version:0,partialResultsAvailable:false});
+  if(mode==='malformed')return send({...doc,pages:[null],partialResultsAvailable:false});
   if(mode==='failed')return send({...doc,status:'error',message:'Reading the PDF text failed.',previewRevision:2});
   return send({...doc,status:mode==='complete'?'complete':'processing'});
  }
@@ -47,6 +49,17 @@ try{
  await page.locator('#results-progress-unavailable').waitFor({state:'detached'});
  assert.equal(await page.locator('.edit-field input').inputValue(),'EDIT KEPT');
  assert.ok(await page.locator('#error').isHidden());
+ for(const recoveryMode of ['queued','missing','malformed']){
+  mode=recoveryMode;
+  await page.locator('#results-recovering').waitFor();
+  assert.equal(await page.locator('.edit-field input').inputValue(),'EDIT KEPT');
+  assert.equal(await page.locator('#stat-fields').innerText(),'1');
+  assert.ok(await page.getByRole('button',{name:'Save and confirm Patient name',exact:true}).isDisabled());
+  mode='processing';
+  await page.locator('#results-recovering').waitFor({state:'detached'});
+  assert.equal(await page.locator('.edit-field input').inputValue(),'EDIT KEPT');
+ }
+ console.log('PASS restart with empty/missing/malformed pages preserves fields and draft; recovery restores controls');
  mode='network';
  await page.locator('#results-progress-unavailable').waitFor();
  const before=requests;
