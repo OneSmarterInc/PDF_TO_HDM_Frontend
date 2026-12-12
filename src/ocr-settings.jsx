@@ -40,7 +40,7 @@ export default function OcrSettings({onReady}) {
   const apiKey=keyInput.current.value.trim();
   await save({enabled:true,provider,...(apiKey?{apiKey}:{})});
  }
- const connected=settings?.enabled && settings.provider===provider && !dirty;
+ const connected=settings?.enabled && !settings.needsReplacement && settings.provider===provider && !dirty;
  const usingDefault = settings?.canProcess !== false && !settings?.enabled;
  useEffect(()=>{onReady?.(Boolean(settings)&&!busy&&(enabled?connected:usingDefault));},[settings,busy,enabled,connected,usingDefault,onReady]);
  return <section className="ocr-settings" aria-label="AI processing">
@@ -49,8 +49,9 @@ export default function OcrSettings({onReady}) {
     <input type="checkbox" role="switch" name="useExternalOcr" checked={enabled} onChange={toggle} disabled={busy||!settings||!settings.available}/>
     Use my API key
    </label>
-   <span className="muted" role="status">{busy?'Connecting…':!settings?'Loading…':enabled?(connected?'API key connected':'Not connected'):settings.canProcess===false?'API key required':settings.defaultReader||'Server OCR'}</span>
+   <span className="muted" role="status">{busy?'Connecting…':!settings?'Loading…':enabled?(connected?'API key connected':'Not connected'):settings.canProcess===false?'API key required':'Tesseract + RapidOCR only'}</span>
   </div>
+  {settings&&!enabled&&<p className="muted ocr-help">Tesseract and RapidOCR compare each field. Disagreements need review. No API model is used.</p>}
   {settings&&!settings.available&&<p className="muted ocr-help">API connections are unavailable. Ask your administrator to enable secure key storage.</p>}
   {settings?.canProcess===false&&!enabled&&<p className="muted ocr-help">{settings.needsReplacement?'Reconnect your API key to process PDFs.':'Connect a provider API key to process PDFs.'}</p>}
   {enabled&&<form className="ocr-connect-form" onSubmit={connect}>
