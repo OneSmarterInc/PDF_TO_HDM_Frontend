@@ -52,11 +52,11 @@ function Processing({job,started,lastChange,statusUnavailable,onCancel,onReplace
  const progressLabel=modelReading?`${modelReading} reading fields: ${job.verified||0} of ${job.verifyTotal}`:verifying?`Checking extracted fields: ${job.verified||0} of ${job.verifyTotal}`:job.message;
  return <section id="processing" aria-labelledby="processing-name">
   <div className="spinner" aria-hidden="true" hidden={failed||statusUnavailable}/>
-  <div className="eyebrow">{failed?'DOCUMENT PROCESSING FAILED':queued?'IN THE PROCESSING QUEUE':phaseDisplay?.title||(job.id?'READING YOUR DOCUMENT':'UPLOADING YOUR PDF')}</div>
+  <div className="eyebrow">{statusUnavailable?'PROGRESS UNAVAILABLE':failed?'DOCUMENT PROCESSING FAILED':queued?'IN THE PROCESSING QUEUE':phaseDisplay?.title||(job.id?'READING YOUR DOCUMENT':'UPLOADING YOUR PDF')}</div>
   <h1 id="processing-name">{job.name||'Document progress'}</h1>
-  <p id="progress-label" role="status">{failed?job.message:phaseDisplay?.label||progressLabel}</p>
+  <p id="progress-label" role="status">{statusUnavailable?'Cannot confirm processing progress. Retrying automatically; your last received results are kept.':failed?job.message:phaseDisplay?.label||progressLabel}</p>
   <progress id="progress" hidden={failed||statusUnavailable} aria-label={phaseDisplay?.title||'Document processing progress'} max="100" value={phaseDisplay?phaseDisplay.value:value}/>
-  {!failed&&<p className="muted"><span id="elapsed">{Math.floor(seconds/60)}m {seconds%60}s elapsed</span> · {job.id?'Processing on this server':'Keep this page open until the upload finishes.'}</p>}
+  {!failed&&<p className="muted"><span id="elapsed">{Math.floor(seconds/60)}m {seconds%60}s elapsed</span> · {statusUnavailable?'Last known status unavailable':job.id?'Processing on this server':'Keep this page open until the upload finishes.'}</p>}
   {job.id&&!failed&&<p className="muted">You can keep using the portal and reopen this PDF from My documents.</p>}
   <p id="slow-note" className="notice" hidden={failed||statusUnavailable||now-lastChange<45000}>This step is taking longer than usual.</p>
   <div className="processing-actions">
@@ -94,11 +94,11 @@ export default function Reader(){
   const check = ++pollAttempt.current;
   const isCurrent = () => alive.current && active.current === id && pollAttempt.current === check;
   try {
-   let data = await request('/api/documents/'+id+'?progress=1');
+   let data = await request('/api/documents/'+id+'?progress=1',{signal:AbortSignal.timeout(15000)});
    if (!isCurrent()) return;
    if(data.partialResultsAvailable && data.status!=='complete'){
     if(partialSnapshot.current?.id!==id||partialSnapshot.current.previewRevision!==data.previewRevision){
-     data=await request('/api/documents/'+id);
+     data=await request('/api/documents/'+id,{signal:AbortSignal.timeout(15000)});
      if(!isCurrent())return;
      partialSnapshot.current=data;
     }else data={...partialSnapshot.current,...data};
@@ -124,12 +124,11 @@ export default function Reader(){
    if (error.status === 404) forgetDocument();
    else {
     progressPolling.reset();
-    setDoc(doc => ({...doc,id,message:'Progress is temporarily unavailable. Retry status or check My documents.'}));
     setStatusUnavailable(true);
     setStage(current=>current==='results'?current:'processing');
     timer.current = setTimeout(() => poll(id), 5000);
    }
-   setError(error.message);
+   setError(error.name==='TimeoutError'?'Progress request timed out. Retrying automatically.':error.message);
   }
  }
  useEffect(()=>{alive.current=true;const previous=new URLSearchParams(location.search).get('document');if(previous){active.current=previous;sessionStorage.setItem('documentId',previous);setDoc({id:previous,message:'Loading document…'});setStage('processing');void poll(previous);}else sessionStorage.removeItem('documentId');return()=>{alive.current=false;clearTimeout(timer.current);};},[]);
@@ -149,6 +148,8 @@ export default function Reader(){
  }
  function openDocument(id) {
   progressPolling.reset();
+  setStatusUnavailable(false);
+  partialSnapshot.current=null;
   setDuplicate(null);
   setPending(null);
   active.current = id;
@@ -203,7 +204,7 @@ export default function Reader(){
  if (batch || stage==='batch') return <main className="portal-main">
   <Batch files={batchFiles} savedId={batch} onBack={()=>{setBatch(null);setBatchFiles([]);setStage('welcome');}}/>
  </main>;
- return <><main>{stage==='welcome'&&<Welcome onFiles={chooseFiles}/>} {stage==='confirmation'&&pending&&<Confirmation file={pending} onFile={choose} onProcess={process} onCancel={()=>{setPending(null);setStage('welcome');}}/>}{stage==='processing'&&<Processing job={doc||{}} started={started} lastChange={lastChange} statusUnavailable={statusUnavailable} onCancel={()=>clear()} onRetry={()=>{setError('');if(active.current)void poll(active.current);}} onReplace={async file=>{if(!file)return;if(!/\.pdf$/i.test(file.name)||file.size>30*1024*1024||!file.size){setError('Choose a non-empty PDF under 30 MB.');return;}if(await clear())choose(file);}}/>}<div id="error" role="alert" hidden={!error}>{error}</div>{stage==='results'&&doc&&<Results key={doc.id} doc={doc} setDoc={setDoc} error={setError} onClose={closeDocument}/>}</main><footer>PDF Extractor HDM <span>Read the details. Keep the context.</span></footer>
+ return <><main>{stage==='welcome'&&<Welcome onFiles={chooseFiles}/>} {stage==='confirmation'&&pending&&<Confirmation file={pending} onFile={choose} onProcess={process} onCancel={()=>{setPending(null);setStage('welcome');}}/>}{stage==='processing'&&<Processing job={doc||{}} started={started} lastChange={lastChange} statusUnavailable={statusUnavailable} onCancel={()=>clear()} onRetry={()=>{setError('');if(active.current)void poll(active.current);}} onReplace={async file=>{if(!file)return;if(!/\.pdf$/i.test(file.name)||file.size>30*1024*1024||!file.size){setError('Choose a non-empty PDF under 30 MB.');return;}if(await clear())choose(file);}}/>}<div id="error" role="alert" hidden={!error}>{error}</div>{stage==='results'&&doc&&<Results key={doc.id} doc={doc} setDoc={setDoc} error={setError} onClose={closeDocument} statusUnavailable={statusUnavailable} onRetry={()=>{if(active.current)void poll(active.current);}}/>}</main><footer>PDF Extractor HDM <span>Read the details. Keep the context.</span></footer>
  {duplicate&&<Modal className="portal-confirm duplicate-dialog" labelledBy="duplicate-title" describedBy="duplicate-description" onClose={()=>setDuplicate(null)}>
   <h2 id="duplicate-title">This PDF is already in My documents</h2>
   <p className="duplicate-filename">{duplicate.saved.name}</p>
@@ -258,7 +259,7 @@ function ReviewDivider({value,onChange,onFinish}){
   }}><span/></div>;
 }
 
-function Results({doc,setDoc,error,onClose}){
+function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
  const background=doc.status!=='complete';
  const {confirm,setLeaveWarning,navActionsTarget}=useSession(),[selected,setSelected]=useState(-1),[mode,setMode]=useState('organized'),[query,setQuery]=useState(''),[reviewOnly,setReviewOnly]=useState(false),[drafts,setDrafts]=useState({}),[editing,setEditing]=useState(null),[editAll,setEditAll]=useState(false),[saving,setSaving]=useState(false),[exporting,setExporting]=useState(false),[raw,setRaw]=useState(false),[sourceIndex,setSourceIndex]=useState(0),[sourceOpen,setSourceOpen]=useState(true),[sourceSelection,setSourceSelection]=useState(null),[selectedField,setSelectedField]=useState(null),[mobileSource,setMobileSource]=useState(false);
  const menu=useRef(null),operation=useRef(false),count=Object.keys(drafts).length;
@@ -421,7 +422,7 @@ function Results({doc,setDoc,error,onClose}){
        })}</ul>
       </details>
      </nav>}
-     <span id="edit-status" role="status">{saving?'Saving changes…':count?count+' unsaved changes':background?(doc.fieldSequence?'Displayed fields are ready to review and edit':'Early results · read-only while verification finishes'):'All changes saved'}</span>
+     <span id="edit-status" role="status">{saving?'Saving changes…':count?count+' unsaved changes':statusUnavailable?'Progress unavailable · showing last received results':background?(doc.fieldSequence?'Displayed fields are ready to review and edit':'Early results · read-only while verification finishes'):'All changes saved'}</span>
     </div>
    </div>
    {navActionsTarget&&createPortal(<div className="review-actions" aria-label="Document actions">
@@ -440,7 +441,7 @@ function Results({doc,setDoc,error,onClose}){
     </div>
    </div>,navActionsTarget)}
   </div>
-  {background&&<p className="notice" role="status">{doc.status==='error'?'Verification stopped. These results are incomplete; check the original PDF.':doc.fieldSequence?`${fields.length} fields ready. You can edit or accept the displayed fields now. Checking the remaining fields in the background… Export unlocks when the document is complete.`:`You can read the extracted data now. Verification is running in the background for ${fields.filter(f=>f.verificationPending).length} fields. Values may change as checks finish. Editing and exports unlock when processing completes.`}</p>}
+  {statusUnavailable?<div className="notice" role="status" id="results-progress-unavailable">Progress is temporarily unavailable. These are the last received results; we cannot confirm whether processing continues. Your displayed fields and unsaved edits are kept. Retrying automatically. <button type="button" className="text-button" onClick={onRetry}>Retry status</button></div>:background&&<p className="notice" role="status">{doc.status==='error'?'Verification stopped. These results are incomplete; check the original PDF.':doc.fieldSequence?`${fields.length} fields ready. You can edit or accept the displayed fields now. Checking the remaining fields in the background… Export unlocks when the document is complete.`:`You can read the extracted data now. Verification is running in the background for ${fields.filter(f=>f.verificationPending).length} fields. Values may change as checks finish. Editing and exports unlock when processing completes.`}</p>}
   <div className="summary-strip" aria-label="Document summary">
    {[['Pages','pages',doc.pages.length],[background?(doc.fieldSequence?'Completed fields':'Fields found'):'Extracted fields','fields',fields.length],['Service lines','services',doc.pages.reduce((n,p)=>n+(p.serviceLines?.length||0),0)]].map(([label,id,value])=><div key={id}><span>{label}</span><strong id={'stat-'+id}>{value}</strong></div>)}
    {v?.issues?.length?<details className="review-issues review-popover" onKeyDown={escapePopover}>
