@@ -1,4 +1,4 @@
-import {mergeDocumentSnapshot,requireCorrectionFields} from './document-recovery.js';
+import {expandPreview,mergeDocumentSnapshot,requireCorrectionFields} from './document-recovery.js';
 import {useManualAi,AiDialog,AiFieldCheck} from './manual-ai.jsx';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -34,7 +34,7 @@ function Welcome({onFiles}){
    <FileInput id="file" label="Choose PDFs" primary multiple onFile={onFiles}/>
    <small>Up to 30 MB and 30 pages per PDF · English OCR</small>
   </div>
-  <p className="privacy">Files stay in My documents until you delete them. If you choose an API provider in Check with AI, only the selected field image is sent to that provider.</p>
+  <p className="privacy">Files are subject to your organisation’s retention policy. If you choose an API provider in Check with AI, only the selected field image is sent to that provider.</p>
  </section>;
 }
 function Confirmation({file,onFile,onProcess,onCancel}){const [url,setUrl]=useState('');useEffect(()=>{const value=URL.createObjectURL(file);setUrl(value);return()=>URL.revokeObjectURL(value);},[file]);return <section id="confirmation" aria-labelledby="confirm-title"><div className="eyebrow">CHECK YOUR DOCUMENT</div><h1 id="confirm-title">Confirm your PDF</h1><p className="muted">Review the selected document below. Extraction starts only when you confirm.</p><div className="confirmation-file"><strong id="confirm-name">{file.name}</strong><span id="confirm-size">{(file.size/1024/1024).toFixed(2)} MB</span><a id="confirm-open" href={url||undefined} target="_blank" rel="noopener">Open PDF in a new tab ↗</a></div><iframe id="confirm-preview" src={url||undefined} title="Selected PDF preview"/><p className="muted">If the preview is unavailable, use Open PDF above to check your document.</p><div className="processing-actions"><button id="confirm-process" className="primary" autoFocus onClick={()=>onProcess(file)}>Confirm and process</button><FileInput id="confirm-file" label="Choose a different PDF" onFile={onFile}/><button id="confirm-back" onClick={onCancel}>Cancel</button></div></section>;}
@@ -98,7 +98,11 @@ export default function Reader(){
    if (!isCurrent()) return;
    if(data.partialResultsAvailable && data.status!=='complete'){
     if(partialSnapshot.current?.id!==id||partialSnapshot.current.previewRevision!==data.previewRevision){
-     data=await request('/api/documents/'+id,{signal:AbortSignal.timeout(15000)});
+     const base=partialSnapshot.current;
+     const cursor=base?.id===id&&base.cursor?base.cursor:'start';
+     const response=await request('/api/documents/'+id+'?since='+encodeURIComponent(cursor),{signal:AbortSignal.timeout(15000)});
+     if(!isCurrent())return;
+     try{data=expandPreview(base,response);}catch{partialSnapshot.current=null;throw Error('Refreshing document preview');}
      if(!isCurrent())return;
      partialSnapshot.current=data;
     }else data={...partialSnapshot.current,...data};

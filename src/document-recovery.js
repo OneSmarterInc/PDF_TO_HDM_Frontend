@@ -24,3 +24,16 @@ export function mergeDocumentSnapshot(previous,incoming){
   recoveryPending:true,status:incoming.status==='complete'?'processing':incoming.status};
  return {...next,recoveryPending:false};
 }
+
+export function expandPreview(base,next){
+ if(!next.baseCursor)return next;
+ if(!base||base.id!==next.id||base.cursor!==next.baseCursor)throw Error('Refresh document preview');
+ const {updates,...state}=next;
+ const pages=updates.map(({meta,count,changed},i)=>{
+  const fields=(base.pages[i]?.fields||[]).slice(0,count);
+  for(const [index,field] of changed)fields[index]=field;
+  if(fields.length!==count||Array.from(fields).some(f=>!f))throw Error('Incomplete preview');
+  return {...(meta??base.pages[i]),fields};
+ });
+ return {...state,pages};
+}
