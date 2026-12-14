@@ -491,3 +491,11 @@ body .nav-document-actions .review-icon::after{display:none}
 .ai-check-dialog .ai-dialog-footer button { min-width:88px; min-height:44px; }
 @media(max-width:480px) { .ai-check-dialog { padding:20px; } .ai-check-dialog h2 { font-size:21px; } .ai-check-dialog .ai-method-options { grid-template-columns:1fr; gap:10px; } }
 @media (prefers-reduced-motion:reduce) { .ai-check-spinner { animation:none; } }
+
+.page-details { margin: .6rem 0 1rem; border: 1px solid #d4e4e4; border-radius: .6rem; padding: .7rem .9rem; }
+.page-details summary { cursor: pointer; color: #06655f; font-weight: 600; }
+.page-details p, .page-details small { display: block; font-size: .85rem; color: #466172; }
+.page-details dl { margin: .5rem 0 0; }
+.page-details dl > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .3rem 1rem; border-top: 1px solid #e0eaea; padding: .55rem 0; overflow-wrap: anywhere; }
+.page-details dt { font-weight: 600; }
+.page-details dd { margin: 0; white-space: pre-line; }
