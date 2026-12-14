@@ -492,10 +492,14 @@ body .nav-document-actions .review-icon::after{display:none}
 @media(max-width:480px) { .ai-check-dialog { padding:20px; } .ai-check-dialog h2 { font-size:21px; } .ai-check-dialog .ai-method-options { grid-template-columns:1fr; gap:10px; } }
 @media (prefers-reduced-motion:reduce) { .ai-check-spinner { animation:none; } }
 
-.page-details { margin: .6rem 0 1rem; border: 1px solid #d4e4e4; border-radius: .6rem; padding: .7rem .9rem; }
-.page-details summary { cursor: pointer; color: #06655f; font-weight: 600; }
-.page-details p, .page-details small { display: block; font-size: .85rem; color: #466172; }
-.page-details dl { margin: .5rem 0 0; }
-.page-details dl > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .3rem 1rem; border-top: 1px solid #e0eaea; padding: .55rem 0; overflow-wrap: anywhere; }
-.page-details dt { font-weight: 600; }
-.page-details dd { margin: 0; white-space: pre-line; }
+#results .derived-field .field-control .field-display { padding-right:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.derived-source { color:#466172; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.source-links { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; }
+#results .source-links button { color:#08665e; background:transparent; border:0; padding:3px 0; min-height:30px; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+
+.icn-summary { display:grid; gap:5px; margin:6px 0; max-height:155px; overflow:auto; }
+.icn-entry { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; font-size:14px; overflow-wrap:anywhere; color:#135653; }
+.icn-entry button,.icn-entry a { min-height:28px; padding:3px 0; color:inherit; font:inherit; border:0; background:transparent; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.icn-warning,#results .edit-field.duplicate-icn { border:1px solid #d14343; border-radius:8px; background:#fff1f0; }
+.icn-warning { color:#a11c20; padding:6px 10px; }
+#results .icn-alert,.icn-summary [role=alert] { color:#a11c20; }

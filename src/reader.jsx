@@ -1,3 +1,4 @@
+import {IcnSummary,useIcnCheck} from './icn.jsx';
 import {expandPreview,mergeDocumentSnapshot,requireCorrectionFields} from './document-recovery.js';
 import {useManualAi,AiDialog,AiFieldCheck} from './manual-ai.jsx';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -228,18 +229,46 @@ function displayLabel(label){
  if(label==='Document control number')return 'Document control number (DCN)';
  return label;
 }
-function PageDetails({items,query}){
- if(!items.length)return null;
- return <details className="page-details" open={!!query}>
-  <summary>Additional details ({items.length})</summary>
-  <p>Check OCR readings against the PDF. Calculations use verified amounts and may exclude payment reductions.</p>
-  <dl>{items.map(({label,value,source},index)=><div key={index}>
-   <dt><Highlight query={query} text={label}/></dt>
-   <dd><Highlight query={query} text={value}/><small>{source}</small></dd>
-  </div>)}</dl>
- </details>;
+function detailGroup(label){
+ if(/^Patient /.test(label))return 'Patient';
+ if(/^Insured /.test(label))return 'Insured';
+ if(/provider|facility|billing|taxonomy/i.test(label))return 'Providers';
+ if(/ICD/.test(label))return 'Clinical';
+ if(/^Box 30/.test(label))return 'Financial';
+ if(/payer|payee|recipient/i.test(label))return 'Payer and payee';
+ if(/balance|payment gap/i.test(label))return 'Claim payment totals';
+ return 'Document information';
 }
-function Field({field,pi,fi,draft,editing,saving,selected,onSelect,onEdit,onChange,onConfirm,onAcceptReading,aiState,onAiOpen,onAiCancel,onAiUse}){
+function readerEntries(page,background){
+ const fields=(page.fields||[]).map((field,fi)=>({field,fi}));
+ if(background)return fields;
+ for(const [index,d] of (page.details||[]).entries()){
+  // Keep saved OCR indices stable. Inline derived values never become OCR votes.
+  const sources=(page.fields||[]).filter(f=>d.source?.endsWith(' · '+f.label));
+  const parent=sources.length===1?sources[0]:null;
+  const targets=d.targets?.length?d.targets:[{page:page.number,label:d.label,bbox:d.bbox||parent?.bbox}];
+  const field={...d,group:d.group||parent?.group||detailGroup(d.label),targets};
+  fields.push({field,fi:'detail-'+index,derived:true});
+ }
+ return fields;
+}
+function DerivedField({field,selected,onSelect,pending}){
+ const {label,value,source,targets}=field;
+ const first=targets[0];
+ const status=/verify/i.test(source)?'Check source':/verified field/i.test(source)?'From verified field':'Derived';
+ return <div className={'edit-field derived-field'+(selected?' selected-field':'')}>
+  <label>{label}</label>
+  <div className="field-control">
+   <button type="button" className="field-display" aria-label={label+' '+value+'. Show in original'} onClick={()=>onSelect(first)}>{value}</button>
+  </div>
+  <small>{status}</small>
+  <div className="derived-source">{source}{pending?' · Based on saved values':''}</div>
+  {selected&&!first.bbox&&<div className="derived-source">Exact location unavailable for this saved page.</div>}
+  {targets.length>1&&<div className="source-links">{targets.map((target,index)=>
+   <button key={index} type="button" onClick={()=>onSelect(target)}>Page {target.page} · {target.label}</button>)}</div>}
+ </div>;
+}
+function Field({icnWarning,field,pi,fi,draft,editing,saving,selected,onSelect,onEdit,onChange,onConfirm,onAcceptReading,aiState,onAiOpen,onAiCancel,onAiUse}){
  const key=pi+':'+fi,value=draft?.value??formatFieldDate(field.value??'',field.label),input=useRef(null),wasEditing=useRef(false);
  useEffect(()=>{if(editing&&!wasEditing.current)input.current?.focus();wasEditing.current=editing;},[editing]);
  const label=value||(field.verificationQueued?'Waiting for this field':field.verificationActive?'Reading this field…':field.verificationPending?'Waiting for verification':field.templateBlank?'Blank template':field.blankConfirmed?'Blank (optional)':'Please check this value');
@@ -247,7 +276,7 @@ function Field({field,pi,fi,draft,editing,saving,selected,onSelect,onEdit,onChan
  const canConfirm=needsReview(field)&&(Boolean(field.value)||field.blankConfirmed)&&!draft&&!editing;
  const confirmedWarning=field.manuallyConfirmed&&field.verification?.status==='attention';
  const props={ref:input,id:'entry-'+key,value,hidden:!editing,disabled:saving,placeholder:'Please check this value',onFocus:()=>onSelect(false),onChange:e=>onChange(e.target.value)};
- return <div className={'edit-field'+(selected?' selected-field':'')+(needsReview(field)?' verification-issue':'')}><label htmlFor={'entry-'+key}>{displayLabel(field.label)}</label><div className={'field-control'+(canConfirm?' with-confirm':'')}><button type="button" className="field-display" hidden={editing} onClick={()=>onSelect()} aria-label={`${field.label}: ${label}. Show in original`}>{label}</button>{field.kind==='checkbox'?<select {...props}><option value="">Choose an option</option><option>None selected</option>{(field.options||[]).map(o=><option key={o.label}>{o.label}</option>)}</select>:field.value?.includes('\n')||/address|facility/i.test(field.label)?<textarea {...props} rows={2} maxLength={4000}/>:<input {...props} type="text" maxLength={4000}/>}<button type="button" className="field-edit-button" disabled={saving||!onEdit} aria-label={`${editing?'Save and confirm':'Edit'} ${field.label}`} title={editing?'Save and confirm this value':'Edit field'} onClick={onEdit}><Icon name={editing?'check':'pencil'} size={16}/></button>{canConfirm&&<button type="button" className="field-edit-button field-confirm-button" disabled={saving} title="Confirm as correct" aria-label={`Confirm ${field.label} as correct`} onClick={onConfirm}><Icon name="check" size={16}/></button>}</div><small title={field.verification?.messages?.join(' ')}>{status}{confirmedWarning&&<span className="field-confirm-warning"> · Automatic warning</span>}</small><AiFieldCheck state={aiState} field={field} disabled={saving||!!draft||editing} onOpen={onAiOpen} onCancel={onAiCancel} onUse={onAiUse}/>{<details className="field-comparison"><summary>Compare readings</summary>{!field.ocrComparison?.readings?.length&&<p className="muted">Separate reader readings are not available for this field.</p>}<ul className="ocr-readings">{(field.ocrComparison?.readings||[]).map((reading,index)=><li key={reading.reader}><strong>{reading.reader}</strong><div className="ocr-reading-value"><button type="button" className="field-edit-button field-confirm-button" aria-label={`Accept ${reading.reader} reading for ${field.label}`} title={saving?'Available when saving finishes':'Accept this reading as correct'} disabled={saving||!!draft||editing||reading.state!=='read'||!reading.text?.trim()} onClick={()=>onAcceptReading(index)}><Icon name="check" size={16}/></button><span>{reading.state==='read'?(reading.text||'Blank'):reading.state==='unreadable'?'Unreadable':'Unavailable'}</span></div></li>)}</ul></details>}</div>;
+ return <div className={'edit-field'+(icnWarning?' duplicate-icn':'')+(selected?' selected-field':'')+(needsReview(field)?' verification-issue':'')}><label htmlFor={'entry-'+key}>{displayLabel(field.label)}{icnWarning&&<strong className="icn-alert"> · {icnWarning}</strong>}</label><div className={'field-control'+(canConfirm?' with-confirm':'')}><button type="button" className="field-display" hidden={editing} onClick={()=>onSelect()} aria-label={`${field.label}: ${label}. Show in original`}>{label}</button>{field.kind==='checkbox'?<select {...props}><option value="">Choose an option</option><option>None selected</option>{(field.options||[]).map(o=><option key={o.label}>{o.label}</option>)}</select>:field.value?.includes('\n')||/address|facility/i.test(field.label)?<textarea {...props} rows={2} maxLength={4000}/>:<input {...props} type="text" maxLength={4000}/>}<button type="button" className="field-edit-button" disabled={saving||!onEdit} aria-label={`${editing?'Save and confirm':'Edit'} ${field.label}`} title={editing?'Save and confirm this value':'Edit field'} onClick={onEdit}><Icon name={editing?'check':'pencil'} size={16}/></button>{canConfirm&&<button type="button" className="field-edit-button field-confirm-button" disabled={saving} title="Confirm as correct" aria-label={`Confirm ${field.label} as correct`} onClick={onConfirm}><Icon name="check" size={16}/></button>}</div><small title={field.verification?.messages?.join(' ')}>{status}{confirmedWarning&&<span className="field-confirm-warning"> · Automatic warning</span>}</small><AiFieldCheck state={aiState} field={field} disabled={saving||!!draft||editing} onOpen={onAiOpen} onCancel={onAiCancel} onUse={onAiUse}/>{<details className="field-comparison"><summary>Compare readings</summary>{!field.ocrComparison?.readings?.length&&<p className="muted">Separate reader readings are not available for this field.</p>}<ul className="ocr-readings">{(field.ocrComparison?.readings||[]).map((reading,index)=><li key={reading.reader}><strong>{reading.reader}</strong><div className="ocr-reading-value"><button type="button" className="field-edit-button field-confirm-button" aria-label={`Accept ${reading.reader} reading for ${field.label}`} title={saving?'Available when saving finishes':'Accept this reading as correct'} disabled={saving||!!draft||editing||reading.state!=='read'||!reading.text?.trim()} onClick={()=>onAcceptReading(index)}><Icon name="check" size={16}/></button><span>{reading.state==='read'?(reading.text||'Blank'):reading.state==='unreadable'?'Unreadable':'Unavailable'}</span></div></li>)}</ul></details>}</div>;
 }
 function ReviewIconButton({label,icon,iconUrl,className='',...props}){
  return <button type="button" className={'review-icon '+className} title={label} aria-label={label} {...props}>
@@ -363,7 +392,7 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
   const validBox=page?.width>0&&page.height>0&&box&&[box.x0,box.y0,box.x1,box.y1].every(Number.isFinite)&&box.x1>box.x0&&box.y1>box.y0;
   setSourceSelection({page:pi,label,box:validBox?box:null});
   setSourceOpen(true);
-  if(showMobile)openMobileSource();
+  if(showMobile&&window.matchMedia('(max-width: 760px)').matches)openMobileSource();
  }
  function selectField(pi,fi,field,showMobile=true){
   setSelectedField(pi+':'+fi);
@@ -379,7 +408,7 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
   try {
    const result=await request('/api/documents/'+doc.id,jsonOptions('PATCH',{...payload,version:doc.version||0}));
    requireCorrectionFields(result,doc,changes);
-   setDoc(current=>(current.version||0)>result.version?current:{...current,version:result.version,pages:current.pages.map((page,pi)=>({...page,fields:page.fields.map((field,fi)=>changes.some(change=>change.page===pi&&change.field===fi)?result.pages[pi].fields[fi]:field),serviceLines:result.pages[pi]?.serviceLines||page.serviceLines})),verification:result.verification});
+   setDoc(current=>(current.version||0)>result.version?current:{...current,version:result.version,pages:current.status==='complete'?result.pages:current.pages.map((page,pi)=>({...page,fields:page.fields.map((field,fi)=>changes.some(change=>change.page===pi&&change.field===fi)?result.pages[pi].fields[fi]:field),serviceLines:result.pages[pi]?.serviceLines||page.serviceLines})),verification:result.verification});
    setDrafts({});
    setEditAll(false);
    setEditing(null);
@@ -399,7 +428,7 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
   try{
    const result=await request('/api/documents/'+doc.id,jsonOptions('PATCH',{page:pi,field:fi,value,confirmEdited:true,version:doc.version||0}));
    requireCorrectionFields(result,doc,[{page:pi,field:fi}]);
-   setDoc(current=>(current.version||0)>result.version?current:{...current,version:result.version,pages:current.pages.map((page,index)=>index===pi?{...page,fields:page.fields.map((f,index)=>index===fi?result.pages[pi].fields[fi]:f),serviceLines:result.pages[pi].serviceLines}:page),verification:result.verification});
+   setDoc(current=>(current.version||0)>result.version?current:{...current,version:result.version,pages:current.status==='complete'?result.pages:current.pages.map((page,index)=>index===pi?{...page,fields:page.fields.map((f,index)=>index===fi?result.pages[pi].fields[fi]:f),serviceLines:result.pages[pi].serviceLines}:page),verification:result.verification});
    setDrafts(old=>{const next={...old};delete next[key];return next;});
    setEditing(null);error('');
   }catch(failure){error(failure.message+' Your edit has been kept.');}
@@ -429,7 +458,7 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
     page:pi, field:fi, ...(reading?{acceptReading:readingIndex}:{confirm:true}), version:doc.version,
    }));
    requireCorrectionFields(result,doc,[{page:pi,field:fi}]);
-   setDoc(current=>(current.version||0)>result.version?current:{...current,version:result.version,pages:current.pages.map((page,index)=>index===pi?{...page,fields:page.fields.map((field,index)=>index===fi?result.pages[pi].fields[fi]:field),serviceLines:result.pages[pi].serviceLines}:page),verification:result.verification});
+   setDoc(current=>(current.version||0)>result.version?current:{...current,version:result.version,pages:current.status==='complete'?result.pages:current.pages.map((page,index)=>index===pi?{...page,fields:page.fields.map((field,index)=>index===fi?result.pages[pi].fields[fi]:field),serviceLines:result.pages[pi].serviceLines}:page),verification:result.verification});
    error('');
   } catch (failure) {
    error(failure.message);
@@ -442,13 +471,26 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
  async function download(format){if(background||operation.current||count)return;operation.current=true;setExporting(true);error('');if(menu.current)menu.current.open=false;try{let blob;if(format==='xlsx'){const response=await apiFetch(`/api/documents/${doc.id}/export.xlsx?raw=${raw?'1':'0'}`);if(!response.ok)throw Error((await response.json()).error);blob=await response.blob();}else{await request(`/api/documents/${doc.id}/exports/${format}`,{method:'POST'});const pages=raw?doc.pages:doc.pages.map(p=>({number:p.number,type:p.type,fields:(p.fields||[]).map(f=>({group:f.group,label:f.label,value:f.value,status:f.status})),serviceLines:p.serviceLines,details:p.details,explanations:p.explanations,warnings:p.warnings}));const text=format==='json'?JSON.stringify({filename:doc.name,pages},null,2):`${doc.name}\n\n`+doc.pages.map(p=>`PAGE ${p.number} — ${p.type}\n${(p.fields||[]).map(f=>`${f.label}: ${f.value||(f.reviewed||f.blankConfirmed?'':'Needs review')}`).join('\n')}\n${(p.details||[]).map(d=>d.label+' ('+d.source+'): '+d.value).join('\n')}${raw?'\nPAGE TEXT\n'+p.text:''}\n`).join('\n');blob=new Blob([text],{type:format==='json'?'application/json':'text/plain;charset=utf-8'});}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=doc.name.replace(/\.pdf$/i,'')+'.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){error(e.message||'Export failed. Please try again.');}finally{setExporting(false);operation.current=false;}}
  const visibleField=f=>!background||!doc.fieldSequence||f.fieldReady===true;
  const fields=doc.pages.flatMap(p=>p.fields||[]).filter(visibleField),v=doc.verification,q=query.trim().toLowerCase();
- const shown=doc.pages.map((page,pi)=>({page,pi,fields:(page.fields||[]).map((field,fi)=>({field,fi})).filter(({field:f})=>visibleField(f)&&(!reviewOnly||needsReview(f))&&(!q||[f.group,displayLabel(f.label),f.value,formatFieldDate(f.value,f.label)].join(' ').toLowerCase().includes(q))),details:background||count||reviewOnly?[]:(page.details||[]).filter(d=>!q||[d.label,d.value,d.source].join(' ').toLowerCase().includes(q)),explanation:page.explanations&&!reviewOnly&&(!q||page.explanations.toLowerCase().includes(q))})).filter(p=>(selected<0||p.pi===selected)&&((!q&&!reviewOnly)||p.fields.length||p.details.length||p.explanation));
+ const icns=useIcnCheck(doc);
+ const entriesByPage=doc.pages.map(page=>readerEntries(page,background));
+ const fieldCount=background?fields.length:entriesByPage.reduce((sum,entries)=>sum+entries.length,0);
+ const shown=doc.pages.map((page,pi)=>({page,pi,
+  fields:entriesByPage[pi].filter(({field:f,derived})=>{
+   if(derived)return !reviewOnly&&(!q||[f.label,f.group,f.value,f.source].join(' ').toLowerCase().includes(q));
+   return visibleField(f)&&(!reviewOnly||needsReview(f))&&(!q||[f.group,displayLabel(f.label),f.value,formatFieldDate(f.value,f.label)].join(' ').toLowerCase().includes(q));
+  }),
+  explanation:page.explanations&&!reviewOnly&&(!q||page.explanations.toLowerCase().includes(q))
+ })).filter(p=>(selected<0||p.pi===selected)&&((!q&&!reviewOnly)||p.fields.length||p.explanation));
  const disabled=background||!!count||saving||exporting;
  return <section id="results">
   {ai.target&&!doc.recoveryPending&&<AiDialog key={ai.target.pi+':'+ai.target.fi} ai={ai}/>}
   <div className="result-heading review-heading">
    <div className="review-document-info">
     <h1 id="filename">{doc.name}</h1>
+    <IcnSummary check={icns} onSelect={({pi,fi,field})=>{
+     setQuery('');setMode('organized');setMobileSource(false);choosePage(pi);selectField(pi,fi,field);
+     requestAnimationFrame(()=>document.getElementById('entry-'+pi+':'+fi)?.closest('.edit-field')?.scrollIntoView({block:'center'}));
+    }}/>
     <div className="review-context">
      {doc.batch_id&&<nav className="review-batch-navigation" aria-label="Batch documents">
       <a className="action-button" href={batchHref(doc.batch_id)}><Icon name="files" size={16}/>View batch</a>
@@ -485,7 +527,8 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
   </div>
   {doc.recoveryPending?<div className="notice" role="status" id="results-recovering">The backend is recovering. Your last displayed fields and unsaved edits are kept. Saving and AI checks resume when the backend catches up.</div>:statusUnavailable?<div className="notice" role="status" id="results-progress-unavailable">Progress is temporarily unavailable. These are the last received results; we cannot confirm whether processing continues. Your displayed fields and unsaved edits are kept. Retrying automatically. <button type="button" className="text-button" onClick={onRetry}>Retry status</button></div>:background&&<p className="notice" role="status">{doc.status==='error'?'Verification stopped. These results are incomplete; check the original PDF.':doc.fieldSequence?`${fields.length} fields ready. You can edit or accept the displayed fields now. Checking the remaining fields in the background… Export unlocks when the document is complete.`:`You can read the extracted data now. Verification is running in the background for ${fields.filter(f=>f.verificationPending).length} fields. Values may change as checks finish. Editing and exports unlock when processing completes.`}</p>}
   <div className="summary-strip" aria-label="Document summary">
-   {[['Pages','pages',doc.pages.length],[background?(doc.fieldSequence?'Completed fields':'Fields found'):'Extracted fields','fields',fields.length],['Service lines','services',doc.pages.reduce((n,p)=>n+(p.serviceLines?.length||0),0)]].map(([label,id,value])=><div key={id}><span>{label}</span><strong id={'stat-'+id}>{value}</strong></div>)}
+   {[['Pages','pages',doc.pages.length],[background?(doc.fieldSequence?'Completed fields':'Fields found'):'Extracted fields','fields',fieldCount]].map(([label,id,value])=><div key={id}><span>{label}</span><strong id={'stat-'+id}>{value}</strong></div>)}
+   <div><span>Service lines</span><strong id="stat-services">{doc.pages.reduce((n,p)=>n+(p.serviceLines?.length||0),0)}</strong></div>
    {v?.issues?.length?<details className="review-issues review-popover" onKeyDown={escapePopover}>
     <summary title="Show issues"><span>Needs review</span><strong id="stat-review">{fields.filter(needsReview).length}</strong><Icon name="chevron-down" size={14}/></summary>
     <ul>{v.issues.map((issue,i)=>{
@@ -508,7 +551,15 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
  </div>
  <div ref={workspaceRef} className={'workspace'+(sourceOpen&&doc.pages.length?' with-source':'')+(mobileSource?' mobile-source-active':'')} style={{'--fields-share':fieldsShare+'%'}}><div className="review-fields-pane"><div className="review-fields-controls"><div className="review-controls-top"><h2>Extracted fields</h2><label className="visually-hidden" htmlFor="search">Search this document</label><input id="search" type="search" placeholder="Search fields…" value={query} onChange={e=>{setQuery(e.target.value);setSelected(-1);}}/></div><div className="review-controls-bottom"><label className="visually-hidden" htmlFor="field-page-select">Document page</label><select id="field-page-select" value={selected} onChange={e=>choosePage(Number(e.target.value))}><option value={-1}>All pages</option>{doc.pages.map((page,i)=><option key={page.number} value={i}>Page {page.number} · {page.type}</option>)}</select><label className="review-filter"><input id="review-only" type="checkbox" checked={reviewOnly} onChange={e=>{setReviewOnly(e.target.checked);setSelected(-1);}}/> Needs review only</label><span id="search-count" aria-live="polite">{shown.reduce((n,p)=>n+p.fields.length,0)} fields</span></div></div>
  <article ref={fieldsPane} tabIndex={0} aria-label="Extracted field list"><div className="page-heading" hidden={selected<0&&sourceOpen}>{selected>=0&&<div><h2 id="page-type">{doc.pages[selected]?.type}</h2></div>}<button id="source-toggle" hidden={sourceOpen} onClick={()=>{setSourceOpen(true);openMobileSource();}}>Show original ↗</button></div><div className="tabs" role="tablist" aria-label="Reading mode" hidden={selected<0}><button role="tab" aria-selected={mode==='organized'} id="organized-tab" onClick={()=>setMode('organized')}>Organized view</button><button role="tab" aria-selected={mode==='text'} id="text-tab" onClick={()=>setMode('text')}>Page text</button></div>
- <div id="page-content">{selected>=0&&mode==='text'?<><p className="notice">Raw OCR is retained for reference. Use the organized view for reviewed values.</p><pre><Highlight query={query} text={doc.pages[selected]?.text||'No readable text detected. Please check the original page.'}/></pre></>:shown.length?shown.map(({page,pi,fields:entries,details,explanation})=><section className="overview-page" key={pi}><div className="overview-heading"><h3>Page {page.number} · {page.type}</h3></div><PageDetails items={details} query={q}/>{(page.warnings||[]).map((w,i)=><p className="notice" key={i}>{w}</p>)}{entries.length?[...new Set(entries.map(({field})=>field.group))].map(group=><fieldset className="edit-group" key={group}><legend>{group}</legend><div className="edit-grid">{entries.filter(({field})=>field.group===group).map(({field,fi})=>{const key=pi+':'+fi;return <Field key={key} field={field} pi={pi} fi={fi} draft={drafts[key]} editing={editAll||editing===key} saving={saving||doc.recoveryPending||(background&&!field.fieldReady)} selected={selectedField===key} onSelect={showMobile=>selectField(pi,fi,field,showMobile)} onEdit={editAll?null:()=>editing===key?finishFieldEdit(pi,fi):setEditing(key)} onChange={value=>change(pi,fi,value)} onConfirm={()=>confirmField(pi,fi,field)} onAcceptReading={index=>confirmField(pi,fi,field,index)} aiState={ai.checks[key]} onAiOpen={()=>ai.setTarget({pi,fi,label:field.label})} onAiCancel={()=>ai.cancel(key)} onAiUse={value=>{change(pi,fi,value);setEditing(key);}}/>;})}</div></fieldset>):details.length||explanation?null:<p className="muted">{background&&doc.fieldSequence?'Checking fields in the background. Completed fields will appear here.':'No structured fields on this page. Open the page to read its full text.'}</p>}{explanation&&<details className="content-section"><summary>Payment explanations</summary><pre><Highlight query={query} text={page.explanations}/></pre></details>}</section>):<p className="empty">No fields match your filters.</p>}</div>
+ <div id="page-content">{selected>=0&&mode==='text'?<><p className="notice">Raw OCR is retained for reference. Use the organized view for reviewed values.</p><pre><Highlight query={query} text={doc.pages[selected]?.text||'No readable text detected. Please check the original page.'}/></pre></>:shown.length?shown.map(({page,pi,fields:entries,explanation})=><section className="overview-page" key={pi}><div className="overview-heading"><h3>Page {page.number} · {page.type}</h3></div>{(page.warnings||[]).map((w,i)=><p className="notice" key={i}>{w}</p>)}{entries.length?[...new Set(entries.map(({field})=>field.group))].map(group=><fieldset className="edit-group" key={group}><legend>{group}</legend><div className="edit-grid">{entries.filter(({field})=>field.group===group).map(({field,fi,derived})=>{
+  const key=pi+':'+fi;
+  if(derived)return <DerivedField key={key} field={field} selected={selectedField===key} pending={!!count} onSelect={target=>{
+   const targetPage=doc.pages.findIndex(p=>p.number===target.page);
+   if(targetPage<0)return;
+   setSelectedField(key);
+   revealSource(targetPage,target.label, target.bbox);
+  }}/>;
+  return <Field key={key} icnWarning={icns.alerts.get(key)} field={field} pi={pi} fi={fi} draft={drafts[key]} editing={editAll||editing===key} saving={saving||doc.recoveryPending||(background&&!field.fieldReady)} selected={selectedField===key} onSelect={showMobile=>selectField(pi,fi,field,showMobile)} onEdit={editAll?null:()=>editing===key?finishFieldEdit(pi,fi):setEditing(key)} onChange={value=>change(pi,fi,value)} onConfirm={()=>confirmField(pi,fi,field)} onAcceptReading={index=>confirmField(pi,fi,field,index)} aiState={ai.checks[key]} onAiOpen={()=>ai.setTarget({pi,fi,label:field.label})} onAiCancel={()=>ai.cancel(key)} onAiUse={value=>{change(pi,fi,value);setEditing(key);}}/>;})}</div></fieldset>):explanation?null:<p className="muted">{background&&doc.fieldSequence?'Checking fields in the background. Completed fields will appear here.':'No structured fields on this page. Open the page to read its full text.'}</p>}{explanation&&<details className="content-section"><summary>Payment explanations</summary><pre><Highlight query={query} text={page.explanations}/></pre></details>}</section>):<p className="empty">No fields match your filters.</p>}</div>
  {selected>=0&&mode==='text'&&<details id="review"><summary id="review-label">Advanced: low-confidence words in full-page OCR</summary><p>These words had low OCR confidence. Select one to locate it in the original.</p><div id="review-words">{(doc.pages[selected]?.uncertain||[]).map((word,i)=><button key={i} title={`OCR confidence: ${word.confidence}%`} onClick={()=>revealSource(selected,word.text,word.bbox)}>{word.text}</button>)}</div></details>}</article></div>
  {sourceOpen&&doc.pages.length>0&&<ReviewDivider value={fieldsShare} onChange={setFieldsShare} onFinish={()=>setResizeRevision(value=>value+1)}/>}
  <PdfViewer doc={doc} sourceIndex={sourceIndex} selection={sourceSelection} open={sourceOpen} mobileSource={mobileSource} onPage={choosePage} resizeRevision={resizeRevision}
