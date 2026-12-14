@@ -29,11 +29,58 @@ function DocumentIcns({items}){
  </div>;
 }
 
+function LiveFilters({id,className,children,onFilter,deleting=false}){
+ const timer=useRef(null);
+ const [error,setError]=useState('');
+ useEffect(()=>()=>clearTimeout(timer.current),[]);
+
+ function update(form,typing=false){
+  clearTimeout(timer.current);
+  const values=Object.fromEntries(new FormData(form));
+  values.q=values.q.trim();
+  try{
+   for(const key of ['from','to']){
+    if(key in values)values[key]=dateFilterToISO(values[key]);
+   }
+   if(values.from&&values.to&&values.from>values.to)throw Error('From date must be on or before the Through date.');
+  }catch(e){
+   setError(e.message);
+   return;
+  }
+  setError('');
+  if(typing&&values.q)timer.current=setTimeout(()=>onFilter(values),300);
+  else onFilter(values);
+ }
+ function change(event){
+  const input=event.target;
+  if(input.type==='text'&&input.value&&input.value.length<10){
+   clearTimeout(timer.current);
+   setError('');
+   return;
+  }
+  update(event.currentTarget,input.type==='search');
+ }
+ function reset(){
+  clearTimeout(timer.current);
+  setError('');
+  onFilter({});
+ }
+ return <form id={id} className={className} noValidate onChange={change} onReset={reset}
+  onSubmit={event=>{event.preventDefault();update(event.currentTarget);}}
+  onBlur={event=>{
+   const input=event.target;
+   if(input.type==='text'&&input.value&&input.value.length<10)setError('Enter dates in MM-DD-YYYY format.');
+  }}>
+  {children}
+  <div className="documents-filter-actions"><button type="reset" disabled={deleting}>Clear filters</button></div>
+  {error&&<span className="filter-error" role="alert">{error}</span>}
+ </form>;
+}
+
 export function Documents(){
  const {confirm}=useSession(),[page,setPage]=useState(1),[data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0),[deleting,setDeleting]=useState(false);
  const [filters,setFilters]=useState({}),[sort,setSort]=useState('newest'),[size,setSize]=useState(20);
  const [selection,setSelection]=useState([]),[deleteNotice,setDeleteNotice]=useState(null);
- const filterForm=useRef(null);
  useEffect(()=>{
   const controller=new AbortController();
   const {signal}=controller;
@@ -109,27 +156,14 @@ export function Documents(){
  const hasFilters=Object.values(filters).some(Boolean);
  const lastPage=Math.max(1,Math.ceil((data?.total||0)/(data?.size||size)));
  const displayedPage=data?.page||page;
- function applyFilters(event){
-  event.preventDefault();
-  if(deleting)return;
-  changePage(1);
-  const values=Object.fromEntries(new FormData(event.currentTarget));
-  setFilters({...values,q:values.q.trim()});
- }
- function clearFilters(){
-  filterForm.current.reset();
-  changePage(1);
-  setFilters({});
- }
  return <main className="portal-main documents-main">
   <div className="page-title"><div><h1>My documents</h1><p className="muted">Track processing and open saved results.</p></div><a className="primary" href="/portal" style={primaryIconLayout}><Icon name="upload" size={16}/><span>Upload PDFs</span></a></div>
   <section className="panel documents-panel" aria-label="Document list">
-   <form ref={filterForm} className="documents-filters" onSubmit={applyFilters}>
+   <LiveFilters className="documents-filters" deleting={deleting} onFilter={values=>{changePage(1);setFilters(values);}}>
     <label>Search by filename<input type="search" name="q" placeholder="e.g. January claims" maxLength={200}/></label>
     <label>Status<select name="status"><option value="">All statuses</option>{Object.entries(documentStatuses).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
     <label>Upload type<select name="source"><option value="">All uploads</option><option value="single">Single PDF</option><option value="batch">Batch upload</option></select></label>
-    <div className="documents-filter-actions"><button type="submit" disabled={controlsBusy}>Apply filters</button><button type="button" disabled={deleting} onClick={clearFilters}>Clear filters</button></div>
-   </form>
+   </LiveFilters>
    <div className="documents-list-tools">
     <span role="status">{loading?'Loading documents…':data?.total
      ? `Showing ${(displayedPage-1)*data.size+1}–${(displayedPage-1)*data.size+data.rows.length} of ${data.total.toLocaleString()} documents`
@@ -387,29 +421,28 @@ function Users({createRevision,notify}){
  }
  const [page,setPage]=useState(1),[size,setSize]=useState(20),[sort,setSort]=useState('newest'),[filters,setFilters]=useState({});
  const [data,setData]=useState(null),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0),[editor,setEditor]=useState(null);
- const form=useRef(null);
  useEffect(()=>{if(createRevision)setEditor({username:'',full_name:'',email:'',role:'user',active:true});},[createRevision]);
  useEffect(()=>{
-  let live=true;
+  const controller=new AbortController();
+  const {signal}=controller;
   setLoading(true);
-  request('/api/admin/users?'+new URLSearchParams({...filters,page,size,sort})).then(result=>{
-   if(!live)return;
+  request('/api/admin/users?'+new URLSearchParams({...filters,page,size,sort}),{signal}).then(result=>{
+   if(signal.aborted)return;
    const last=Math.max(1,Math.ceil(result.total/result.size));
    if(page>last){setPage(last);return;}
    setData(result);
    notify();
-  }).catch(error=>{if(live)notify(error.message,true);}).finally(()=>{if(live)setLoading(false);});
-  return()=>{live=false;};
+  }).catch(error=>{if(!signal.aborted)notify(error.message,true);}).finally(()=>{if(!signal.aborted)setLoading(false);});
+  return()=>controller.abort();
  },[page,size,sort,filters,revision]);
  async function open(id){try{setEditor((await request('/api/admin/users/'+id)).user);}catch(e){notify(e.message,true);}}
  return <>
   <section id="users" className="panel documents-panel">
-   <form id="filters" className="documents-filters" ref={form} onSubmit={e=>{e.preventDefault();setPage(1);setFilters(Object.fromEntries(new FormData(e.currentTarget)));}}>
+   <LiveFilters id="filters" className="documents-filters" onFilter={values=>{setPage(1);setFilters(values);}}>
     <label>Search users<input name="q" type="search" placeholder="Name, username or email" maxLength={120}/></label>
     <label>Role<select name="role"><option value="">All roles</option><option value="user">Member</option><option value="admin">Administrator</option></select></label>
     <label>Status<select name="active"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></label>
-    <div className="documents-filter-actions"><button type="submit" disabled={loading}>Apply filters</button><button type="button" onClick={()=>{form.current.reset();setPage(1);setFilters({});}}>Clear filters</button></div>
-   </form>
+   </LiveFilters>
    <AdminListControls noun="users" data={data} loading={loading} sort={sort} size={size} byName
     onSort={value=>{setPage(1);setSort(value);}} onSize={value=>{setPage(1);setSize(value);}} onRefresh={()=>setRevision(value=>value+1)}/>
    <div id="user-list" className="table-scroll" aria-busy={loading}>{data?.rows.length?<AccountTable accounts={data.rows} onOpen={open} onDelete={removeUser} busy={deleting||loading}/>
@@ -476,36 +509,25 @@ function DetailList({items}){return <dl className="activity-detail-grid">{items.
 function Activity({notify}){
  const [page,setPage]=useState(1),[size,setSize]=useState(20),[sort,setSort]=useState('newest'),[filters,setFilters]=useState({});
  const [data,setData]=useState(null),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0),[detail,setDetail]=useState(null);
- const form=useRef(null);
  useEffect(()=>{
-  let live=true;
+  const controller=new AbortController();
+  const {signal}=controller;
   setLoading(true);
-  request('/api/admin/audit?'+new URLSearchParams({...filters,page,size,sort})).then(result=>{
-   if(!live)return;
+  request('/api/admin/audit?'+new URLSearchParams({...filters,page,size,sort}),{signal}).then(result=>{
+   if(signal.aborted)return;
    const last=Math.max(1,Math.ceil(result.total/result.size));
    if(page>last){setPage(last);return;}
    setData(result);
    notify('');
-  }).catch(error=>{if(live)notify(error.message,true);}).finally(()=>{if(live)setLoading(false);});
-  return()=>{live=false;};
+  }).catch(error=>{if(!signal.aborted)notify(error.message,true);}).finally(()=>{if(!signal.aborted)setLoading(false);});
+  return()=>controller.abort();
  },[page,size,sort,filters,revision]);
- function apply(event){
-  event.preventDefault();
-  try{
-   const values=Object.fromEntries(new FormData(event.currentTarget));
-   for(const key of ['from','to'])values[key]=dateFilterToISO(values[key]||'');
-   setPage(1);
-   setFilters(values);
-  }catch(error){notify(error.message,true);}
- }
  return <section id="audit" className="panel documents-panel activity-panel" aria-label="Activity history">
-  <form ref={form} className="activity-filters" id="audit-filters" noValidate onSubmit={apply}>
+  <LiveFilters id="audit-filters" className="activity-filters" onFilter={values=>{setPage(1);setFilters(values);}}>
    <label className="activity-search">Search activity<input name="q" type="search" placeholder="Events, usernames or record IDs" maxLength={120}/></label>
    <label>Area<select name="module"><option value="">All areas</option>{Object.entries(areas).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
    {[['from','From (UTC)'],['to','Through (UTC)']].map(([name,label])=><label key={name}>{label}<input name={name} type="text" placeholder="MM-DD-YYYY" inputMode="numeric" maxLength={10}/></label>)}
-   <div className="documents-filter-actions"><button type="submit" disabled={loading}>Apply filters</button>
-    <button type="button" onClick={()=>{form.current.reset();setPage(1);setFilters({});}}>Clear filters</button></div>
-  </form>
+   </LiveFilters>
   <AdminListControls noun="events" data={data} loading={loading} sort={sort} size={size}
    onSort={value=>{setPage(1);setSort(value);}} onSize={value=>{setPage(1);setSize(value);}} onRefresh={()=>setRevision(value=>value+1)}/>
   <div id="audit-list" className="table-scroll" aria-busy={loading}>
