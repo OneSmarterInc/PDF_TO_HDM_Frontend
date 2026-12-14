@@ -12,6 +12,23 @@ function DocumentStatus({row}){
  return <span className="document-status" data-status={row.status} role="status" aria-label={'Status for '+row.name}>{documentStatuses[row.status]||row.status}</span>;
 }
 
+function DocumentIcns({items}){
+ if(!items?.length)return null;
+ const entry=({code,pages,confirmed,duplicate})=><span key={code} className="document-icn" data-duplicate={duplicate}>
+  <b>{code}</b>
+  <span className="icn-pages">p. {pages.join(', ')}</span>
+  {!confirmed&&<span className="icn-verify">Verify</span>}
+ </span>;
+ return <div className="document-icns">
+  <span className="icn-label">ICN</span>
+  {items.slice(0,2).map(entry)}
+  {items.length>2&&<details>
+   <summary>+{items.length-2} more</summary>
+   <div>{items.slice(2).map(entry)}</div>
+  </details>}
+ </div>;
+}
+
 export function Documents(){
  const {confirm}=useSession(),[page,setPage]=useState(1),[data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0),[deleting,setDeleting]=useState(false);
  const [filters,setFilters]=useState({}),[sort,setSort]=useState('newest'),[size,setSize]=useState(20);
@@ -153,7 +170,13 @@ export function Documents(){
        <input type="checkbox" aria-label={'Select '+row.name} checked={checked} disabled={controlsBusy}
         onChange={event=>toggleRow(row.id,event.target.checked)}/>
       </label></td>
-      <td><div className="document-name"><Icon name="file-text" size={17}/><div><strong>{row.name}</strong><div className="document-mobile-meta"><DocumentStatus row={row}/><small>{formatDateTime(row.created_at)}</small></div></div></div></td>
+      <td><div className="document-name"><Icon name="file-text" size={17}/><div><div className="document-title-line">
+       <strong>{row.name}</strong>
+       {row.duplicate_icn&&<a className="document-icn-badge" href={'/portal?document='+row.id}
+        title="Open document to review matching ICNs">
+        {row.duplicate_icn==='confirmed'?'Duplicate ICN':'Possible duplicate ICN'}
+       </a>}
+      </div><DocumentIcns items={row.icns}/><div className="document-mobile-meta"><DocumentStatus row={row}/><small>{formatDateTime(row.created_at)}</small></div></div></div></td>
       <td className="document-desktop-meta"><DocumentStatus row={row}/></td>
       <td className="document-desktop-meta"><time dateTime={row.created_at}>{formatDateTime(row.created_at)}</time></td>
       <td><div className="table-actions">

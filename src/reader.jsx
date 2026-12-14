@@ -1,4 +1,4 @@
-import {IcnSummary,useIcnCheck} from './icn.jsx';
+import {useIcnCheck} from './icn.jsx';
 import {expandPreview,mergeDocumentSnapshot,requireCorrectionFields} from './document-recovery.js';
 import {useManualAi,AiDialog,AiFieldCheck} from './manual-ai.jsx';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -487,10 +487,7 @@ function Results({doc,setDoc,error,onClose,statusUnavailable=false,onRetry}){
   <div className="result-heading review-heading">
    <div className="review-document-info">
     <h1 id="filename">{doc.name}</h1>
-    <IcnSummary check={icns} onSelect={({pi,fi,field})=>{
-     setQuery('');setMode('organized');setMobileSource(false);choosePage(pi);selectField(pi,fi,field);
-     requestAnimationFrame(()=>document.getElementById('entry-'+pi+':'+fi)?.closest('.edit-field')?.scrollIntoView({block:'center'}));
-    }}/>
+    {icns.error&&<small role="alert">Duplicate check unavailable. Retrying automatically.</small>}
     <div className="review-context">
      {doc.batch_id&&<nav className="review-batch-navigation" aria-label="Batch documents">
       <a className="action-button" href={batchHref(doc.batch_id)}><Icon name="files" size={16}/>View batch</a>

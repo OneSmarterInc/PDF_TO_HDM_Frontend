@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {request,jsonOptions} from './shared.jsx';
 
 export function collectIcns(doc){
@@ -42,29 +42,13 @@ export function useIcnCheck(doc){
  },[signature]);
  const current=response?.signature===signature?response:null;
  const alerts=new Map();
- const rows=Array.from(groups,([code,occurrences])=>{
+ for(const [code,occurrences] of groups){
   const matches=(current?.matches||[]).filter(match=>match.icn===code);
   const confirmed=occurrences.filter(o=>o.confirmed).length;
   const duplicate=occurrences.length>1||matches.length>0;
   const definite=confirmed>1||(confirmed>0&&matches.some(m=>m.confirmed));
   const warning=duplicate?(definite?'Duplicate ICN detected':'Possible duplicate ICN'):'';
   if(duplicate)for(const o of occurrences)alerts.set(o.pi+':'+o.fi,o.confirmed?warning:'Possible duplicate ICN');
-  return {code,occurrences,matches,warning};
- });
- return {rows,alerts,pending:!current,error:current?.error};
-}
-
-export function IcnSummary({check,onSelect}){
- if(!check.rows.length)return null;
- return <section className="icn-summary" aria-label="Claim identifiers" aria-live="polite">
-  {check.rows.map(({code,occurrences,matches,warning})=><div key={code} className={warning?'icn-entry icn-warning':'icn-entry'}>
-   <strong>ICN {code}</strong>
-   {warning&&<strong>{warning}</strong>}
-   {occurrences.length>1&&<span>{occurrences.length} times in this PDF</span>}
-   {occurrences.map(o=><button type="button" key={o.pi+':'+o.fi} onClick={()=>onSelect(o)}>Page {o.number}{!o.confirmed?' · Verify ICN':''}</button>)}
-   {matches.map(m=><a key={m.document_id+':'+m.page_number} href={'/portal?document='+encodeURIComponent(m.document_id)} target="_blank" rel="noopener noreferrer">{m.name} · Page {m.page_number}{!m.confirmed?' · Verify ICN':''}</a>)}
-  </div>)}
-  {check.pending&&<small>Checking other PDFs…</small>}
-  {check.error&&<small role="alert">Couldn’t check other PDFs. Retrying automatically.</small>}
- </section>;
+ }
+ return {alerts,error:current?.error};
 }
