@@ -201,7 +201,8 @@ export function Administration(){
  const notify=(message,error=false)=>{if(message===undefined){if(isError){setNotice('');setIsError(false);}return;}setNotice(message);setIsError(error);};
  return <main className="portal-main documents-main"><div className="page-title"><div><h1 id="title">{users?'User management':activity?'Activity history':'Overview'}</h1><p id="subtitle" className="muted">{users?'Create accounts, manage access, and reset passwords.':activity?'Track account changes, sign-ins and document activity in one place.':'Monitor documents, processing, and account activity across the workspace.'}</p></div>{users&&<button id="create-user" className="primary" style={primaryIconLayout} onClick={()=>setCreating(v=>v+1)}><Icon name="plus" size={16}/><span>Create user</span></button>}</div><p id="notice" role="status" className={'toast'+(isError?' error':'')} hidden={!notice}>{notice}</p>{users?<Users createRevision={creating} notify={notify}/>:activity?<Activity notify={notify}/>:<Dashboard/>}</main>;
 }
-function AccountTable({accounts,onOpen}){
+function AccountTable({accounts,onOpen,onDelete,busy}){
+ const {user}=useSession();
  return <table className="portal-table account-table">
   <thead><tr><th scope="col">Account</th><th scope="col" className="account-meta">Role</th><th scope="col" className="account-meta">Status</th><th scope="col" className="account-meta">{onOpen?'Password':'Created'}</th>{onOpen&&<th scope="col">Actions</th>}</tr></thead>
   <tbody>{accounts.map(account=>{
@@ -212,7 +213,11 @@ function AccountTable({accounts,onOpen}){
      <div className="account-mobile-meta"><Status active={account.active}/><span>{role}</span><span>{onOpen?'Password: ':''}{extra}</span></div></td>
     <td className="account-meta">{role}</td><td className="account-meta"><Status active={account.active}/></td>
     <td className="account-meta">{extra}</td>
-    {onOpen&&<td><button type="button" className="admin-icon-action" title="View / edit" aria-label="View / edit" onClick={()=>onOpen(account.id)}><Icon name="pencil" size={16}/></button></td>}
+    {onOpen&&<td><div className="account-actions"><button type="button" disabled={busy} className="admin-icon-action" title="View / edit" aria-label="View / edit" onClick={()=>onOpen(account.id)}><Icon name="pencil" size={16}/></button>
+     <button type="button" className="admin-icon-action danger-action" disabled={busy||account.id===user.id}
+      title={account.id===user.id?'You cannot delete your own account':'Delete user'}
+      aria-label={'Delete user '+account.username} onClick={()=>onDelete(account.id)}><Icon name="trash-2" size={16}/></button>
+    </div></td>}
    </tr>;
   })}</tbody>
  </table>;
@@ -350,6 +355,30 @@ function Dashboard(){
 }
 
 function Users({createRevision,notify}){
+ const {confirm}=useSession();
+ const [deleting,setDeleting]=useState(false);
+ async function removeUser(id){
+  if(deleting)return;
+  setDeleting(true);
+  try{
+   const url='/api/admin/users/'+id;
+   const {user,documentCount}=await request(url);
+   if(!Number.isSafeInteger(documentCount)||documentCount<0)throw Error('Could not verify document ownership. Refresh and try again.');
+   const name=user.full_name+' (@'+user.username+')';
+   if(documentCount){
+    const edit=await confirm({title:'This account owns documents',
+     message:name+' owns '+documentCount+(documentCount===1?' document.':' documents.')+' Deletion is blocked to protect these files. '+(user.active?'You can set the account to Inactive instead.':'This account is already inactive.'),
+     confirmLabel:'View account'});
+    if(edit)setEditor(user);
+    return;
+   }
+   if(!await confirm({title:'Delete user?',message:name+' owns 0 documents. This permanently deletes the account and any saved API key, and ends all sessions. Audit history is retained. This cannot be undone.',confirmLabel:'Delete user',danger:true}))return;
+   await request(url,{method:'DELETE'});
+   notify('Account deleted for @'+user.username+'.');
+   setRevision(v=>v+1);
+  }catch(error){notify(error.message,true);}
+  finally{setDeleting(false);}
+ }
  const [page,setPage]=useState(1),[size,setSize]=useState(20),[sort,setSort]=useState('newest'),[filters,setFilters]=useState({});
  const [data,setData]=useState(null),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0),[editor,setEditor]=useState(null);
  const form=useRef(null);
@@ -377,7 +406,7 @@ function Users({createRevision,notify}){
    </form>
    <AdminListControls noun="users" data={data} loading={loading} sort={sort} size={size} byName
     onSort={value=>{setPage(1);setSort(value);}} onSize={value=>{setPage(1);setSize(value);}} onRefresh={()=>setRevision(value=>value+1)}/>
-   <div id="user-list" className="table-scroll" aria-busy={loading}>{data?.rows.length?<AccountTable accounts={data.rows} onOpen={open}/>
+   <div id="user-list" className="table-scroll" aria-busy={loading}>{data?.rows.length?<AccountTable accounts={data.rows} onOpen={open} onDelete={removeUser} busy={deleting||loading}/>
     :data&&<p className="documents-empty">No users match these filters.</p>}</div>
    {data&&<Pagination page={data.page} size={data.size} total={data.total} onPage={setPage} loading={loading} noun="users"/>}
   </section>
@@ -434,7 +463,7 @@ function UserEditor({original,onClose,onSaved}){
  return <Modal id="user-dialog" labelledBy="dialog-title" onClose={close}><h2 id="dialog-title">{original.id?'User details':'Create user'}</h2><p id="user-details" className="muted">{original.id?`Created ${formatDateTime(original.created_at)} · ${original.must_change_password?'Password change required':'Password set'}`:''}</p><form id="user-form" onSubmit={submit}><div className="form-grid"><label>Username<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}" maxLength={64} value={form.username} onChange={update}/></label><label>Full name<input name="full_name" required maxLength={120} value={form.full_name} onChange={update}/></label><label>Email (optional)<input name="email" type="email" maxLength={254} value={form.email} onChange={update}/></label><label>Role<select name="role" value={form.role} onChange={update}><option value="user">User</option><option value="admin">Admin</option></select></label><label>Status<select name="active" value={form.active} onChange={update}><option value="true">Active</option><option value="false">Inactive</option></select></label></div><p className="muted">New accounts receive a unique temporary password and must change it before accessing documents.</p><p id="form-error" role="alert">{error}</p><div className="form-actions"><button id="save-user" className="primary" disabled={busy}>Save user</button><button type="button" id="close-dialog" disabled={busy} onClick={close}>Cancel</button><button type="button" id="reset-password" hidden={!original.id||original.id===user.id} disabled={busy} onClick={reset}>Reset password</button></div></form></Modal>;
 }
 const words=v=>String(v||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
-const labels={admin_login:'Administrator signed in',user_login:'User signed in',login_failed:'Sign-in failed',logout:'Signed out',password_changed:'Password changed',password_reset:'Password reset',user_created:'Account created',user_updated:'Account updated',user_activated:'Account activated',user_deactivated:'Account deactivated',role_changed:'Role changed',document_created:'Document uploaded',document_processed:'Document processed',document_updated:'Document edited',document_field_confirmed:'Field confirmed',document_exported:'Document exported',document_deleted:'Document deleted',document_expired:'Document expired',document_failed:'Processing failed',document_retried:'Processing retried',document_interrupted:'Processing interrupted',document_resumed:'Processing resumed'};
+const labels={admin_login:'Administrator signed in',user_login:'User signed in',login_failed:'Sign-in failed',logout:'Signed out',password_changed:'Password changed',password_reset:'Password reset',user_created:'Account created',user_deleted:'Account deleted',user_updated:'Account updated',user_activated:'Account activated',user_deactivated:'Account deactivated',role_changed:'Role changed',document_created:'Document uploaded',document_processed:'Document processed',document_updated:'Document edited',document_field_confirmed:'Field confirmed',document_exported:'Document exported',document_deleted:'Document deleted',document_expired:'Document expired',document_failed:'Processing failed',document_retried:'Processing retried',document_interrupted:'Processing interrupted',document_resumed:'Processing resumed'};
 const areas={authentication:'Authentication',users:'Accounts',documents:'Documents'};
 const time=value=>new Date(value).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 function DetailList({items}){return <dl className="activity-detail-grid">{items.map(([label,value])=><React.Fragment key={label}><dt>{label}</dt><dd>{value===null||value===undefined||value===''?'Not recorded':Array.isArray(value)?value.map(words).join(', '):typeof value==='object'?JSON.stringify(value):String(value)}</dd></React.Fragment>)}</dl>;}

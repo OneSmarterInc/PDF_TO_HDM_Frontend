@@ -170,7 +170,9 @@ body .auth-card button.password-toggle:hover{background:#e5f2ef;border-color:#cb
 .account-table,.activity-table{min-width:0;table-layout:fixed}
 .account-table th,.account-table td,.activity-table th,.activity-table td{padding:8px 12px}
 .account-table th:first-child{width:46%}
-.account-table th:last-child:not(.account-meta){width:76px}
+.account-table th:last-child:not(.account-meta){width:112px}
+.account-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.account-actions button:disabled{opacity:.45;cursor:not-allowed}
 .account-table tbody tr:hover,.activity-table tbody tr:hover{background:#f6faf9}
 .account-identity,.activity-event>div{min-width:0;overflow-wrap:anywhere}
 .account-identity small{display:block;color:var(--muted);font-size:12px}
