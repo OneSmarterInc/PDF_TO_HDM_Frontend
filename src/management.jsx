@@ -364,15 +364,21 @@ function Users({createRevision,notify}){
    const url='/api/admin/users/'+id;
    const {user,documentCount}=await request(url);
    if(!Number.isSafeInteger(documentCount)||documentCount<0)throw Error('Could not verify document ownership. Refresh and try again.');
-   const name=user.full_name+' (@'+user.username+')';
+   const account=<div className="confirm-account">
+    <strong>{user.full_name}</strong>
+    <span>@{user.username}</span>
+    <span className="confirm-documents"><Icon name="file-text" size={15}/>{documentCount} {documentCount===1?'document':'documents'}</span>
+   </div>;
    if(documentCount){
-    const edit=await confirm({title:'This account owns documents',
-     message:name+' owns '+documentCount+(documentCount===1?' document.':' documents.')+' Deletion is blocked to protect these files. '+(user.active?'You can set the account to Inactive instead.':'This account is already inactive.'),
+    const edit=await confirm({title:'Cannot delete user',icon:'file-text',
+     message:<>{account}<p>This account owns documents. {user.active?'Set it to Inactive to block access and keep the files.':'It is already inactive. Its files are protected.'}</p></>,
      confirmLabel:'View account'});
     if(edit)setEditor(user);
     return;
    }
-   if(!await confirm({title:'Delete user?',message:name+' owns 0 documents. This permanently deletes the account and any saved API key, and ends all sessions. Audit history is retained. This cannot be undone.',confirmLabel:'Delete user',danger:true}))return;
+   if(!await confirm({title:'Delete user?',icon:'trash-2',danger:true,confirmLabel:'Delete user',
+    message:<>{account}<p>Deleting this account removes any saved API key and ends all sessions. Audit history is kept.</p>
+     <p className="confirm-irreversible">This action cannot be undone.</p></>}))return;
    await request(url,{method:'DELETE'});
    notify('Account deleted for @'+user.username+'.');
    setRevision(v=>v+1);

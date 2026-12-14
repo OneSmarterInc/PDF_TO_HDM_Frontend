@@ -545,3 +545,21 @@ body .nav-document-actions .review-icon::after{display:none}
  #temporary-password-dialog .primary {width:100%}
  #temporary-password-title {font-size:18px}
 }
+
+.portal-confirm.account-confirm {
+ box-sizing:border-box;width:min(450px,calc(100vw - 32px));max-height:calc(100dvh - 32px);
+ overflow:auto;padding:clamp(18px,4vw,24px);
+}
+.account-confirm-heading,.account-confirm .confirm-documents {display:flex;align-items:center;gap:10px}
+.account-confirm-heading span {display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#fff0ee}
+.account-confirm-heading img {filter:brightness(0) saturate(100%) invert(23%) sepia(68%) saturate(2366%) hue-rotate(337deg) brightness(85%)}
+.account-confirm-heading h2 {margin:0;font-size:21px;line-height:1.3}
+.confirm-account {display:grid;gap:3px;margin:18px 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:#f7fafb;overflow-wrap:anywhere;color:var(--muted);font-size:13px;line-height:1.4}
+.confirm-account strong {color:var(--ink);font-size:15px}
+.account-confirm .confirm-documents {gap:6px;margin-top:5px;color:var(--ink);font-weight:600}
+.account-confirm #portal-confirm-message p {margin:0;font-size:14px;line-height:1.55;color:var(--muted)}
+.account-confirm #portal-confirm-message .confirm-irreversible {margin-top:6px;color:#a22c24;font-weight:600}
+.account-confirm .form-actions {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.account-confirm .form-actions button {min-height:44px;padding:9px 6px;font-size:14px}
+.account-confirm .form-actions button.danger-action {background:#b52c25;border-color:#b52c25;color:#fff}
+.account-confirm .form-actions button.danger-action:not(:disabled):hover {background:#96221e;border-color:#96221e;color:#fff}
