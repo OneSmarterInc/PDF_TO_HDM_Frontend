@@ -385,19 +385,52 @@ function Users({createRevision,notify}){
  </>;
 }
 
+export function TemporaryPassword({password,onClose}){
+ const [visible,setVisible]=useState(false),[copyState,setCopyState]=useState('');
+ const input=useRef(null);
+ useEffect(()=>{
+  if(copyState!=='copied')return;
+  const timer=setTimeout(()=>setCopyState(''),2500);
+  return ()=>clearTimeout(timer);
+ },[copyState]);
+ async function copy(){
+  try{
+   await navigator.clipboard.writeText(password);
+   setCopyState('copied');
+  }catch{
+   setVisible(true);
+   setCopyState('manual');
+   requestAnimationFrame(()=>{input.current?.focus();input.current?.select();});
+  }
+ }
+ return <Modal id="temporary-password-dialog" labelledBy="temporary-password-title" describedBy="password-instructions" onClose={onClose}>
+  <h2 id="temporary-password-title"><span><Icon name="key-round" size={20}/></span>Temporary password</h2>
+  <p id="password-instructions">Share this password through an approved secure channel. The account holder must change it at first sign-in.</p>
+  <label htmlFor="issued-password">Password</label>
+  <div className="issued-row">
+   <div className="issued-field">
+    <input ref={input} id="issued-password" type={visible?'text':'password'} autoComplete="off" spellCheck={false} readOnly value={password} onClick={event=>event.target.select()}/>
+    <button type="button" aria-label={visible?'Hide password':'Show password'} aria-controls="issued-password" onClick={()=>setVisible(v=>!v)}>
+     <Icon name={visible?'eye-off':'eye'} size={18}/>
+    </button>
+   </div>
+   <button type="button" className="issued-copy" autoFocus onClick={copy}>
+    {copyState==='copied'?<Icon name="check" size={16}/>:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>}
+    <span aria-live="polite">{copyState==='copied'?'Copied':'Copy'}</span>
+   </button>
+  </div>
+  {copyState==='manual'&&<p role="alert">Clipboard access is unavailable. Copy the selected password manually.</p>}
+  <footer><button type="button" className="primary" onClick={onClose}>Done</button></footer>
+ </Modal>;
+}
+
 function UserEditor({original,onClose,onSaved}){
  const {user,confirm}=useSession(),[form,setForm]=useState({username:original.username,full_name:original.full_name,email:original.email,role:original.role,active:String(original.active)}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[credential,setCredential]=useState(null),initial=useRef(JSON.stringify(form));
  const update=e=>setForm({...form,[e.target.name]:e.target.value});
  async function close(){if(busy)return;if(credential){onSaved(credential.message);return;}if(JSON.stringify(form)!==initial.current&&!await confirm({title:'Discard account changes?',message:'Your unsaved account changes will be lost.',confirmLabel:'Discard changes',danger:true}))return;onClose();}
  async function submit(e){e.preventDefault();if(busy)return;setBusy(true);try{const data={...form,active:form.active==='true'};if(original.id&&(data.active!==original.active||data.role!==original.role)&&!await confirm({title:'Change account access?',message:'Update access for '+original.username+'? '+(!data.active?'Deactivating this account prevents sign-in. ':'')+'Role or status changes can revoke existing sessions.',confirmLabel:'Update access',danger:!data.active}))return;const result=await request('/api/admin/users'+(original.id?'/'+original.id:''),jsonOptions(original.id?'PATCH':'POST',data));if(original.id)onSaved('User updated.');else setCredential({password:result.temporaryPassword,message:'User created.'});}catch(e){setError(e.message);}finally{setBusy(false);}}
  async function reset(){if(busy||!await confirm({title:'Reset password?',message:'Generate a new temporary password for this account? All existing sessions will be revoked and a password change will be required at the next sign-in.',confirmLabel:'Reset password',danger:true}))return;setBusy(true);try{const result=await request('/api/admin/users/'+original.id+'/reset-password',{method:'POST'});setCredential({password:result.temporaryPassword,message:'Password reset.'});}catch(e){setError(e.message);}finally{setBusy(false);}}
- if (credential) return <Modal id="temporary-password-dialog" labelledBy="temporary-password-title" onClose={close}>
-  <h2 id="temporary-password-title">Temporary password</h2>
-  <p>Share this password with the account holder through your approved secure channel. They must change it at first sign-in.</p>
-  <label htmlFor="issued-password">Password</label>
-  <input id="issued-password" type="text" readOnly value={credential.password} onFocus={event=>event.target.select()}/>
-  <div className="form-actions"><button type="button" autoFocus onClick={close}>Done</button></div>
- </Modal>;
+ if (credential) return <TemporaryPassword password={credential.password} onClose={close}/>;
  return <Modal id="user-dialog" labelledBy="dialog-title" onClose={close}><h2 id="dialog-title">{original.id?'User details':'Create user'}</h2><p id="user-details" className="muted">{original.id?`Created ${formatDateTime(original.created_at)} · ${original.must_change_password?'Password change required':'Password set'}`:''}</p><form id="user-form" onSubmit={submit}><div className="form-grid"><label>Username<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}" maxLength={64} value={form.username} onChange={update}/></label><label>Full name<input name="full_name" required maxLength={120} value={form.full_name} onChange={update}/></label><label>Email (optional)<input name="email" type="email" maxLength={254} value={form.email} onChange={update}/></label><label>Role<select name="role" value={form.role} onChange={update}><option value="user">User</option><option value="admin">Admin</option></select></label><label>Status<select name="active" value={form.active} onChange={update}><option value="true">Active</option><option value="false">Inactive</option></select></label></div><p className="muted">New accounts receive a unique temporary password and must change it before accessing documents.</p><p id="form-error" role="alert">{error}</p><div className="form-actions"><button id="save-user" className="primary" disabled={busy}>Save user</button><button type="button" id="close-dialog" disabled={busy} onClick={close}>Cancel</button><button type="button" id="reset-password" hidden={!original.id||original.id===user.id} disabled={busy} onClick={reset}>Reset password</button></div></form></Modal>;
 }
 const words=v=>String(v||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
