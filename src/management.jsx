@@ -160,10 +160,16 @@ export function Documents(){
  return <main className="portal-main documents-main">
   <div className="page-title"><div><h1>My documents</h1><p className="muted">Track processing and open saved results.</p></div><a className="primary" href="/portal" style={primaryIconLayout}><Icon name="upload" size={16}/><span>Upload PDFs</span></a></div>
   <section className="panel documents-panel" aria-label="Document list">
-   <LiveFilters className="documents-filters" deleting={deleting} onFilter={values=>{changePage(1);setFilters(values);}}>
+   <LiveFilters className="documents-filters document-search" deleting={deleting} onFilter={values=>{changePage(1);setFilters(values);}}>
     <label>Search by filename<input type="search" name="q" placeholder="e.g. January claims" maxLength={200}/></label>
     <label>Status<select name="status"><option value="">All statuses</option>{Object.entries(documentStatuses).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
     <label>Upload type<select name="source"><option value="">All uploads</option><option value="single">Single PDF</option><option value="batch">Batch upload</option></select></label>
+    <label>Duplicate ICN<select name="duplicate">
+     <option value="">All documents</option>
+     <option value="any">Any duplicate</option>
+     <option value="confirmed">Confirmed only</option>
+     <option value="possible">Possible only</option>
+    </select></label>
    </LiveFilters>
    <div className="documents-list-tools">
     <span role="status">{loading?'Loading documents…':data?.total
