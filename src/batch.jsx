@@ -1,3 +1,4 @@
+import {readerText} from './reader-text.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, Icon, Modal, request, useSession} from './shared.jsx';
 import {batchProgress, createProgressPolling} from './progress-polling.js';
@@ -273,7 +274,7 @@ export default function Batch({files, savedId, onBack}) {
     <Icon name="file-text" size={20}/>
     <div className="batch-file-name"><strong>{row.name}</strong>
      {row.file && !submitted && <small>{(row.file.size / (1024 * 1024)).toFixed(2)} MB</small>}
-     {row.message && <small>{row.message}</small>}</div>
+     {row.message && <small>{readerText(row.message)}</small>}</div>
     <span className="batch-status" data-status={row.status}>{statusLabels[row.status]}</span>
     <div className="batch-actions">
      {!submitted && <>

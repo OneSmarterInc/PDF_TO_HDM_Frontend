@@ -1,3 +1,4 @@
+import {readerText} from './reader-text.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {request,jsonOptions,Modal,Icon} from './shared.jsx';
 
@@ -59,7 +60,7 @@ export function AiDialog({ai}){
  return <Modal labelledBy="ai-check-title" onClose={()=>{if(!busy)ai.setTarget(null);}} className="ai-check-dialog">
   <h2 id="ai-check-title">Check {ai.target.label} with AI</h2>
   <p className="ai-dialog-intro">Read the original field image with AI, then review the result beneath the field.</p>
-  <div className="ai-method-options" role="group" aria-label="AI checking method"><button type="button" aria-pressed={method==='api'} disabled={busy||!options||options.externalAllowed===false||options.keyStorageAvailable===false} onClick={()=>setMethod('api')}>API provider</button><button type="button" aria-pressed={method==='local'} disabled={busy||!options?.localAvailable} onClick={startLocal}>Server model · OvisOCR3</button></div>
+  <div className="ai-method-options" role="group" aria-label="AI checking method"><button type="button" aria-pressed={method==='api'} disabled={busy||!options||options.externalAllowed===false||options.keyStorageAvailable===false} onClick={()=>setMethod('api')}>API provider</button><button type="button" aria-pressed={method==='local'} disabled={busy||!options?.localAvailable} onClick={startLocal}>Server model</button></div>
   {options?.externalAllowed===false?<p className="muted">External AI is disabled by your administrator.</p>:options?.keyStorageAvailable===false&&<p className="muted">Secure API-key storage is not configured. Ask your administrator to enable it.</p>}
   {options?.needsReplacement&&<p className="muted">Your saved key cannot be read. Please reconnect it.</p>}
   {ai.connection?.saved&&<p className="ai-saved-connection" role="status">Connected to {names[ai.connection.method]} for your account. <button type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await request('/api/ai/connections',{method:'DELETE',signal:AbortSignal.timeout(15000)});ai.setConnection(null);setKey('');setVisible(false);}catch(e){setError(e.message);}finally{setBusy(false);}}}>Disconnect API</button></p>}
@@ -78,15 +79,15 @@ export function AiDialog({ai}){
 
 export function AiFieldCheck({state,field,disabled,onOpen,onCancel,onUse}){
  const running=pending(state),result=state?.result;
- const method=names[state?.method]||state?.method;
+ const method=names[state?.method]||readerText(state?.method);
  const hasAiReading=(state?.status==='complete'&&result?.state==='read')||
   field.ocrComparison?.readings?.some(reading=>reading.state==='read'&&/^(?:API model(?:\s|\()|OvisOCR3$|Server model(?:\s|$)|AI reader$)/.test(reading.reader||''));
  return <div className="field-ai-check">
   {!hasAiReading&&<button type="button" className="text-button" disabled={disabled||running} onClick={onOpen} aria-label={'Check '+field.label+' with AI'}>Check with AI</button>}
-  {running&&<div className="ai-check-progress" role="status"><span className="ai-check-spinner" aria-hidden="true"/>{state.pollError||`${state.status==='running'?'Checking':'Queued to check'} using ${method}…`} <button type="button" onClick={onCancel}>Cancel AI check</button></div>}
-  {state?.status==='complete'&&<div className="ai-check-result" role="status"><strong>{method}</strong>: {result?.state==='read'?(result.text||'Blank'):result?.state==='unreadable'?'Could not read this field reliably':`Unavailable${result?.error?' ('+result.error+')':''}. Retry the check.`}
+  {running&&<div className="ai-check-progress" role="status"><span className="ai-check-spinner" aria-hidden="true"/>{readerText(state.pollError)||`${state.status==='running'?'Checking':'Queued to check'} using ${method}…`} <button type="button" onClick={onCancel}>Cancel AI check</button></div>}
+  {state?.status==='complete'&&<div className="ai-check-result" role="status"><strong>{method}</strong>: {result?.state==='read'?(result.text||'Blank'):result?.state==='unreadable'?'Could not read this field reliably':`Unavailable${result?.error?' ('+readerText(result.error)+')':''}. Retry the check.`}
    {result?.state==='read'&&<><p className="muted">{result.originalValue!==(field.value||'')?'The field changed after this check started. Review before using this result.':result.matches?'Matches the value at the time of checking.':'Different from the value at the time of checking. Review against the PDF.'}</p><button type="button" disabled={disabled} onClick={()=>onUse(result.text)}>Use this reading</button></>}
   </div>}
-  {['error','cancelled'].includes(state?.status)&&<p role="status">{state.error||'AI check cancelled.'}</p>}
+  {['error','cancelled'].includes(state?.status)&&<p role="status">{readerText(state.error)||'AI check cancelled.'}</p>}
  </div>;
 }

@@ -49,9 +49,9 @@ export default function OcrSettings({onReady}) {
     <input type="checkbox" role="switch" name="useExternalOcr" checked={enabled} onChange={toggle} disabled={busy||!settings||!settings.available}/>
     Use my API key
    </label>
-   <span className="muted" role="status">{busy?'Connecting…':!settings?'Loading…':enabled?(connected?'API key connected':'Not connected'):settings.canProcess===false?'API key required':'Tesseract + RapidOCR only'}</span>
+   <span className="muted" role="status">{busy?'Connecting…':!settings?'Loading…':enabled?(connected?'API key connected':'Not connected'):settings.canProcess===false?'API key required':'Standard verification'}</span>
   </div>
-  {settings&&!enabled&&<p className="muted ocr-help">Tesseract and RapidOCR compare each field. Disagreements need review. No API model is used.</p>}
+  {settings&&!enabled&&<p className="muted ocr-help">Two readers check each field without an external API. Differences are flagged for review.</p>}
   {settings&&!settings.available&&<p className="muted ocr-help">API connections are unavailable. Ask your administrator to enable secure key storage.</p>}
   {settings?.canProcess===false&&!enabled&&<p className="muted ocr-help">{settings.needsReplacement?'Reconnect your API key to process PDFs.':'Connect a provider API key to process PDFs.'}</p>}
   {enabled&&<form className="ocr-connect-form" onSubmit={connect}>

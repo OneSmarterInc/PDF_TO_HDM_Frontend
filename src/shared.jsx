@@ -1,3 +1,4 @@
+import {readerText} from './reader-text.js';
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {normalizeApiBase,resolveApiUrl} from './api-base.js';
 const apiBase=normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
@@ -17,7 +18,7 @@ export async function request(url, options = {}) {
  const response = await apiFetch(url, options);
  const data = await response.json().catch(() => null);
  if (!response.ok || data === null) {
-  const error = new Error(data?.error || 'Request failed. Please retry.');
+  const error = new Error(readerText(data?.error) || 'Request failed. Please retry.');
   error.status = response.status;
   throw error;
  }
