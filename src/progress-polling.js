@@ -35,6 +35,10 @@ export function fieldProgressDisplay(job){
  return null;
 }
 
+export function canOpenFields(row) {
+ return row.status === 'complete' || (row.status === 'processing' && row.hasReadyFields === true);
+}
+
 export function batchProgress(rows) {
- return JSON.stringify(rows.map(row => [row.id, row.status, row.message]));
+ return JSON.stringify(rows.map(row => [row.id, row.status, row.hasReadyFields, row.message]));
 }

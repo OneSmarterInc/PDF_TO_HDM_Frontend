@@ -1,7 +1,7 @@
 import {readerText} from './reader-text.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, Icon, Modal, request, useSession} from './shared.jsx';
-import {batchProgress, createProgressPolling} from './progress-polling.js';
+import {batchProgress, canOpenFields, createProgressPolling} from './progress-polling.js';
 
 const maxFiles = 20;
 const processing = status => ['queued', 'processing'].includes(status);
@@ -282,7 +282,8 @@ export default function Batch({files, savedId, onBack}) {
       <button type="button" onClick={()=>setStaged(items=>items.filter(item=>item.key!==row.key))}>
        <Icon name="trash-2" size={16}/>Remove</button>
      </>}
-     {submitted && row.status === 'complete' && <a className="action-button" href={'/portal?document=' + row.id}>Open</a>}
+     {submitted && canOpenFields(row) && <a className="action-button" target={busy ? '_blank' : undefined}
+      rel="noopener" href={'/portal?document=' + row.id}>{row.status === 'complete' ? 'Open' : 'Open fields'}</a>}
      {submitted && (processing(row.status) || ['ready','waiting'].includes(row.status)) &&
       <button type="button" disabled={cancelling} onClick={()=>cancelRow(row)}>Cancel</button>}
      {row.existingId && <a className="action-button" href={'/portal?document=' + row.existingId}>Open saved copy</a>}

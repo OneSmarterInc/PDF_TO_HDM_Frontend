@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {batchProgress, createProgressPolling, documentProgress,fieldProgressDisplay} from '../src/progress-polling.js';
+import {batchProgress, canOpenFields, createProgressPolling, documentProgress,fieldProgressDisplay} from '../src/progress-polling.js';
+
+test('only a ready field or completed document unlocks Open',()=>{
+ const row={id:'one',status:'processing',verified:1,partialResultsAvailable:true};
+ const ready={...row,hasReadyFields:true};
+ assert.equal(canOpenFields(row),false);
+ assert.equal(canOpenFields(ready),true);
+ assert.notEqual(batchProgress([row]),batchProgress([ready]));
+ for(const status of ['queued','error','cancelled'])assert.equal(canOpenFields({...ready,status}),false);
+ assert.equal(canOpenFields({...row,status:'complete'}),true);
+});
 
 test('completed initial checks are distinguished from fields ready to display',()=>{
  const job={processingPhase:'verifying',fieldsChecked:2,fieldsReady:0};

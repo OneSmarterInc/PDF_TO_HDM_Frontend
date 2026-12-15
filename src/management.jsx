@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {request,jsonOptions,useSession,Pagination,Modal,Icon} from './shared.jsx';
+import {canOpenFields} from './progress-polling.js';
 import {batchHref} from './batch.jsx';
 import {formatDate,formatDateTime,dateFilterToISO} from './date-format.js';
 
@@ -197,7 +198,8 @@ export function Documents(){
      <th scope="col" className="document-desktop-meta">Uploaded</th><th scope="col">Actions</th>
     </tr></thead>
     <tbody>{data.rows.map(row=>{
-     const openLabel=documentInProgress(row.status)?'View progress':row.status==='error'?'View error':'Open';
+     const waiting=documentInProgress(row.status)&&!canOpenFields(row);
+     const openLabel=waiting?'View progress':row.status==='error'?'View error':'Open';
      const checked=selection.includes(row.id);
      return <tr key={row.id} data-selected={checked}>
       <td className="document-select-cell"><label className="document-checkbox">
@@ -206,6 +208,7 @@ export function Documents(){
       </label></td>
       <td><div className="document-name"><Icon name="file-text" size={17}/><div><div className="document-title-line">
        <strong>{row.name}</strong>
+       {row.status==='processing'&&canOpenFields(row)&&<a className="open-ready-fields" href={'/portal?document='+row.id}>Open fields</a>}
        {row.duplicate_icn&&<a className="document-icn-badge" href={'/portal?document='+row.id}
         title="Open document to review matching ICNs">
         {row.duplicate_icn==='confirmed'?'Duplicate ICN':'Possible duplicate ICN'}
@@ -214,7 +217,7 @@ export function Documents(){
       <td className="document-desktop-meta"><DocumentStatus row={row}/></td>
       <td className="document-desktop-meta"><time dateTime={row.created_at}>{formatDateTime(row.created_at)}</time></td>
       <td><div className="table-actions">
-       <a className="action-button document-icon-action" href={'/portal?document='+row.id} title={openLabel} aria-label={openLabel}><Icon name={documentInProgress(row.status)?'history':'external-link'} size={16}/></a>
+       <a className="action-button document-icon-action" href={'/portal?document='+row.id} title={openLabel} aria-label={openLabel}><Icon name={waiting?'history':'external-link'} size={16}/></a>
        {row.batch_id&&<a className="action-button document-icon-action" href={batchHref(row.batch_id)} title="View batch" aria-label="View batch"><Icon name="files" size={16}/></a>}
        <button type="button" className="danger-action document-icon-action" title="Delete" aria-label="Delete" disabled={controlsBusy} onClick={()=>remove([row])}><Icon name="trash-2" size={16}/></button>
       </div></td>

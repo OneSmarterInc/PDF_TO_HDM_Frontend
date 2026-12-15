@@ -87,6 +87,7 @@ body .documents-panel .documents-selection button{display:inline-flex;align-item
 .document-name{display:flex;align-items:center;gap:8px;min-width:0}
 .document-name>img{flex:none}
 .document-title-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.open-ready-fields{color:#05655f;font-weight:600;font-size:14px;text-underline-offset:3px;padding:4px 0}
 .document-title-line strong{min-width:0;overflow-wrap:anywhere}
 .documents-table .document-icn-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid #efb4b4;border-radius:999px;background:#fff1f0;color:#a11c20;font-size:12px;font-weight:600;line-height:1.35;text-decoration:none}
 .document-icn-badge::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
